@@ -6,25 +6,21 @@ public interface AuthConstant {
     String CSRF_HEADER = "X-XSRF-TOKEN";
 
     String CLAIM_EMPLOYEE = "emp";
+    String CLAIM_ROLE = "role";
     String CLAIM_BRANCH = "branch";
 
-    String EMAIL_REQUIRED = "Enter your email.";
-    String EMAIL_INVALID = "Enter a valid email address.";
+    /** Same rule as the database check ck_user_accounts_username_format (after trimming). */
+    String USERNAME_REGEX = "[A-Za-z0-9._-]{3,50}";
+
+    String USERNAME_REQUIRED = "Enter your username.";
+    String USERNAME_INVALID = "Username is 3–50 letters, digits, dot, dash or underscore.";
     String PASSWORD_REQUIRED = "Enter your password.";
+    String PASSWORD_TOO_LONG = "Password is too long.";
     String BRANCH_REQUIRED = "Choose a branch.";
     String BRANCH_INVALID = "Choose a valid branch.";
 
-    String DETAIL_INVALID_CREDENTIALS = "Email or password is incorrect.";
+    String DETAIL_INVALID_CREDENTIALS = "Username or password is incorrect.";
     String DETAIL_ACCOUNT_LOCKED = "This account is temporarily locked.";
     String DETAIL_ACCOUNT_DISABLED = "This account is disabled.";
     String DETAIL_BRANCH_NOT_ALLOWED = "You cannot use this branch.";
-    String DETAIL_PASSWORD_CHANGE_REQUIRED = "Set your own password first.";
-    String DETAIL_INVALID_CURRENT_PASSWORD = "The current password is incorrect.";
-
-    String CURRENT_PASSWORD_REQUIRED = "Enter your current password.";
-    String CURRENT_PASSWORD_TOO_LONG = "Password is too long.";
-    String NEW_PASSWORD_REQUIRED = "Enter a new password.";
-    String NEW_PASSWORD_LENGTH = "The new password must be at least 8 characters.";
-    String PASSWORD_TOO_LONG_BYTES = "Use at most 72 characters.";
-    String NEW_PASSWORD_SAME = "Choose a password different from the current one.";
 }

@@ -1,11 +1,9 @@
 package com.coffeehub.config;
 
 import com.coffeehub.constant.ApiUrlConstant;
-import com.coffeehub.constant.AuthConstant;
 import com.coffeehub.security.AuthCookieService;
 import com.coffeehub.security.CookieBearerTokenResolver;
 import com.coffeehub.security.CsrfCookieFilter;
-import com.coffeehub.security.PasswordChangeGateFilter;
 import com.coffeehub.security.RestAccessDeniedHandler;
 import com.coffeehub.security.RestAuthenticationEntryPoint;
 import com.coffeehub.security.SessionAuthenticationConverter;
@@ -70,14 +68,6 @@ public class SecurityConfig {
         publicRequests.add(matchers(HttpMethod.POST, ApiUrlConstant.PUBLIC_POST_URLS));
         RequestMatcher ignoreCookie = new OrRequestMatcher(publicRequests);
 
-        // Still allowed while a password change is pending (Feature 2 contract 1.2).
-        List<RequestMatcher> allowedWhilePending = new ArrayList<>();
-        allowedWhilePending.add(matchers(HttpMethod.GET, ApiUrlConstant.AUTH_ME));
-        allowedWhilePending.add(matchers(HttpMethod.POST, ApiUrlConstant.AUTH_LOGOUT));
-        allowedWhilePending.add(matchers(HttpMethod.PUT, ApiUrlConstant.AUTH_PASSWORD));
-        PasswordChangeGateFilter passwordChangeGate = new PasswordChangeGateFilter(exceptionResolver,
-                new OrRequestMatcher(allowedWhilePending));
-
         RestAuthenticationEntryPoint entryPoint = new RestAuthenticationEntryPoint(exceptionResolver);
         RestAccessDeniedHandler accessDeniedHandler = new RestAccessDeniedHandler(exceptionResolver);
 
@@ -106,16 +96,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, ApiUrlConstant.PUBLIC_GET_URLS).permitAll()
                         .requestMatchers(HttpMethod.POST, ApiUrlConstant.PUBLIC_POST_URLS).permitAll()
-                        // Owner-only here as well as @PreAuthorize on the controller: the controller annotation
-                        // runs after request-body validation, this one runs before it (contract 3.10.1: 403 before 400).
-                        .requestMatchers(ApiUrlConstant.EMPLOYEES, ApiUrlConstant.EMPLOYEES + "/**")
-                                .hasRole("OWNER")
-                        // Branch management (Feature 3, contract 2): owner only, same reason as above.
-                        .requestMatchers(ApiUrlConstant.BRANCHES, ApiUrlConstant.BRANCHES + "/**")
-                                .hasRole("OWNER")
                         .anyRequest().authenticated())
                 .addFilter(bearerTokenFilter)
-                .addFilterAfter(passwordChangeGate, BearerTokenAuthenticationFilter.class)
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(accessDeniedHandler))

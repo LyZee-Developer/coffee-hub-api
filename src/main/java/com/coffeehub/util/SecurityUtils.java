@@ -1,6 +1,6 @@
 package com.coffeehub.util;
 
-import com.coffeehub.enumeration.EmployeeRole;
+import com.coffeehub.constant.RoleConstant;
 import com.coffeehub.security.AuthenticatedUser;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,10 +24,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
  *
  * <pre>{@code
  * Optional<String> token = SecurityUtils.findCookieValue(request, AuthConstant.SESSION_COOKIE);
- * boolean mustChange = SecurityUtils.currentUser()
- *         .map(AuthenticatedUser::passwordChangeRequired)
- *         .orElse(false);
- * long businessId = SecurityUtils.requireCurrentUser().businessId();
+ * boolean isOwner = SecurityUtils.isOwner();
+ * long employeeId = SecurityUtils.requireCurrentUser().employeeId();
  * log.info("Password reset for {}", SecurityUtils.maskEmail(email));   // "d***@example.com"
  * }</pre>
  */
@@ -83,10 +81,10 @@ public final class SecurityUtils {
         return currentUser().orElseThrow(() -> new AuthenticationCredentialsNotFoundException("No signed-in user."));
     }
 
-    /** {@code true} when someone is signed in and has exactly this role. */
-    public static boolean hasRole(EmployeeRole role) {
+    /** {@code true} when someone is signed in and their role code is this one (case does not matter). */
+    public static boolean hasRole(String roleCode) {
         return currentUser()
-                .map(user -> user.role() == role)
+                .map(user -> user.roleCode().equalsIgnoreCase(roleCode))
                 .orElse(false);
     }
 
@@ -130,11 +128,6 @@ public final class SecurityUtils {
         return currentUser().map(AuthenticatedUser::employeeId);
     }
 
-    /** The signed-in user's business id. Always filter tenant data by this, never by an id from the client. */
-    public static Optional<Long> currentBusinessId() {
-        return currentUser().map(AuthenticatedUser::businessId);
-    }
-
     /** The branch chosen in the session, or empty when none is chosen or nobody is signed in. */
     public static Optional<Long> currentBranchId() {
         return currentUser().map(AuthenticatedUser::branchId);
@@ -142,12 +135,12 @@ public final class SecurityUtils {
 
     /** {@code true} when the signed-in user is an owner. */
     public static boolean isOwner() {
-        return hasRole(EmployeeRole.OWNER);
+        return hasRole(RoleConstant.OWNER);
     }
 
     /** {@code true} when the signed-in user has one of these roles. */
-    public static boolean hasAnyRole(EmployeeRole... roles) {
-        for (EmployeeRole role : roles) {
+    public static boolean hasAnyRole(String... roleCodes) {
+        for (String role : roleCodes) {
             if (hasRole(role)) {
                 return true;
             }

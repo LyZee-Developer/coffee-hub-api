@@ -1,27 +1,25 @@
 package com.coffeehub.service.impl.auth;
 
 import com.coffeehub.config.AuthProperties;
-import com.coffeehub.constant.AuthConstant;
+import com.coffeehub.constant.RoleConstant;
 import com.coffeehub.dto.BusinessSummary;
 import com.coffeehub.dto.EmployeeSummary;
 import com.coffeehub.dto.SessionResponse;
 import com.coffeehub.dto.BranchSummary;
-import com.coffeehub.enumeration.EmployeeRole;
 import com.coffeehub.exception.AccountDisabledException;
 import com.coffeehub.exception.AccountLockedException;
 import com.coffeehub.exception.ApiException;
 import com.coffeehub.exception.InvalidCredentialsException;
-import com.coffeehub.exception.InvalidCurrentPasswordException;
 import com.coffeehub.exception.BranchNotAllowedException;
-import com.coffeehub.exception.ValidationFailedException;
 import com.coffeehub.model.Employee;
 import com.coffeehub.model.UserAccount;
+import com.coffeehub.model.BusinessSettings;
 import com.coffeehub.repository.BranchRepository;
+import com.coffeehub.repository.BusinessSettingsRepository;
 import com.coffeehub.repository.UserAccountRepository;
 import com.coffeehub.security.AuthenticatedUser;
 import com.coffeehub.security.SessionTokenService;
 import com.coffeehub.service.AuthService;
-import com.coffeehub.vo.auth.ChangePasswordRequest;
 import com.coffeehub.vo.auth.LoginRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -29,7 +27,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,19 +40,21 @@ public class AuthServiceImpl implements AuthService {
 
     private final UserAccountRepository userAccountRepository;
     private final BranchRepository branchRepository;
+    private final BusinessSettingsRepository businessSettingsRepository;
     private final PasswordEncoder passwordEncoder;
     private final SessionTokenService tokenService;
     private final AuthProperties properties;
     private final Clock clock;
 
-    /** Compared against when the email is unknown, so that case costs the same BCrypt work. */
+    /** Compared against when the username is unknown, so that case costs the same BCrypt work. */
     private final String dummyHash;
 
     public AuthServiceImpl(UserAccountRepository userAccountRepository, BranchRepository branchRepository,
-            PasswordEncoder passwordEncoder, SessionTokenService tokenService, AuthProperties properties,
+            BusinessSettingsRepository businessSettingsRepository, PasswordEncoder passwordEncoder, SessionTokenService tokenService, AuthProperties properties,
             Clock clock) {
         this.userAccountRepository = userAccountRepository;
         this.branchRepository = branchRepository;
+        this.businessSettingsRepository = businessSettingsRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
         this.properties = properties;
@@ -71,7 +70,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(noRollbackFor = ApiException.class)
     public IssuedSession login(LoginRequest request) {
         Instant now = Instant.now(clock);
-        UserAccount account = userAccountRepository.findForLogin(request.email().strip()).orElse(null);
+        UserAccount account = userAccountRepository.findForLogin(request.username()).orElse(null);
         if (account == null) {
             matches(request.password(), dummyHash);
             throw new InvalidCredentialsException();
@@ -95,83 +94,51 @@ public class AuthServiceImpl implements AuthService {
 
         userAccountRepository.recordSuccessfulLogin(account.getId(), now);
 
-        List<BranchSummary> branches = allowedBranches(employee.getBusiness().getId(), employee.getId(), employee.getRole());
+        EmployeeSummary employeeSummary = EmployeeSummary.from(account);
+        List<BranchSummary> branches = allowedBranches(employee.getId(), employeeSummary.role().code());
+        // One branch only: choose it for the employee. More than one: the employee picks (contract 3).
         BranchSummary currentBranch = branches.size() == 1 ? branches.get(0) : null;
         Instant expiresAt = now.plus(properties.sessionDuration());
-        String token = tokenService.issue(account.getId(), employee.getId(),
+        String token = tokenService.issue(account.getId(), employee.getId(), employeeSummary.role().code(),
                 currentBranch == null ? null : currentBranch.id(), now, expiresAt);
-        SessionResponse session = new SessionResponse(
-                new EmployeeSummary(employee.getId(), employee.getFullName(), employee.getEmail(),
-                        employee.getPhone(), employee.getRole()),
-                new BusinessSummary(employee.getBusiness().getId(), employee.getBusiness().getName()),
-                branches, currentBranch, account.isMustChangePassword());
+        SessionResponse session = new SessionResponse(employeeSummary, loadBusiness(), branches, currentBranch);
         return new IssuedSession(session, token, expiresAt);
     }
 
     @Override
     public SessionResponse currentSession(AuthenticatedUser user) {
-        List<BranchSummary> branches = allowedBranches(user.businessId(), user.employeeId(), user.role());
+        List<BranchSummary> branches = allowedBranches(user.employeeId(), user.roleCode());
         BranchSummary currentBranch = user.branchId() == null ? null : findBranch(branches, user.branchId());
-        return toResponse(user, branches, currentBranch);
+        return new SessionResponse(user.employee(), loadBusiness(), branches, currentBranch);
     }
 
     @Override
     public IssuedSession switchBranch(AuthenticatedUser user, Long branchId) {
-        List<BranchSummary> branches = allowedBranches(user.businessId(), user.employeeId(), user.role());
+        List<BranchSummary> branches = allowedBranches(user.employeeId(), user.roleCode());
         BranchSummary chosen = findBranch(branches, branchId);
         if (chosen == null) {
             throw new BranchNotAllowedException();
         }
         Instant now = Instant.now(clock);
         // Same exp as the current token: switching branches never extends the session.
-        String token = tokenService.issue(user.accountId(), user.employeeId(), chosen.id(), now,
+        String token = tokenService.issue(user.accountId(), user.employeeId(), user.roleCode(), chosen.id(), now,
                 user.tokenExpiresAt());
-        return new IssuedSession(toResponse(user, branches, chosen), token, user.tokenExpiresAt());
+        SessionResponse session = new SessionResponse(user.employee(), loadBusiness(), branches, chosen);
+        return new IssuedSession(session, token, user.tokenExpiresAt());
     }
 
-    /**
-     * Same transaction rules as login: the failed-attempt counter and the lock must survive the exception that
-     * answers the request.
-     */
-    @Override
-    @Transactional(noRollbackFor = ApiException.class)
-    public IssuedSession changePassword(AuthenticatedUser user, ChangePasswordRequest request) {
-        if (request.newPassword().equals(request.currentPassword())) {
-            throw new ValidationFailedException("newPassword", AuthConstant.NEW_PASSWORD_SAME);
-        }
-        Instant now = Instant.now(clock);
-        UserAccount account = userAccountRepository.findForSession(user.accountId())
-                .orElseThrow(() -> new InsufficientAuthenticationException("Invalid session."));
-        if (isLocked(account, now)) {
-            throw new AccountLockedException(account.getLockedUntil());
-        }
-        if (!matches(request.currentPassword(), account.getPasswordHash())) {
-            Instant lockedUntil = registerFailedAttempt(account, now);
-            if (lockedUntil != null) {
-                throw new AccountLockedException(lockedUntil);
-            }
-            throw new InvalidCurrentPasswordException();
-        }
-
-        account.setPasswordHash(passwordEncoder.encode(request.newPassword()));
-        account.setPasswordChangedAt(now); // ends every other session of this account
-        account.setMustChangePassword(false);
-        account.setFailedLoginAttempts(0);
-        log.info("Employee {} changed their own password", user.employeeId());
-
-        List<BranchSummary> branches = allowedBranches(user.businessId(), user.employeeId(), user.role());
-        BranchSummary currentBranch = user.branchId() == null ? null : findBranch(branches, user.branchId());
-        // New token (iat = now, so it is not older than the password change) with the same exp as the current one.
-        String token = tokenService.issue(user.accountId(), user.employeeId(),
-                currentBranch == null ? null : currentBranch.id(), now, user.tokenExpiresAt());
-        return new IssuedSession(toResponse(user, branches, currentBranch, false), token, user.tokenExpiresAt());
+    /** The company name comes from business_settings row 1, which the migration always creates. */
+    private BusinessSummary loadBusiness() {
+        BusinessSettings settings = businessSettingsRepository.findById(BusinessSettings.SINGLE_ROW_ID)
+                .orElseThrow(() -> new IllegalStateException("business_settings row 1 is missing."));
+        return BusinessSummary.from(settings);
     }
 
-    /** Owner: every active branch of the business. Others: their assigned active branches. Always one business. */
-    private List<BranchSummary> allowedBranches(Long businessId, Long employeeId, EmployeeRole role) {
-        return role == EmployeeRole.OWNER
-                ? branchRepository.findActiveByBusiness(businessId)
-                : branchRepository.findActiveAssigned(employeeId, businessId);
+    /** OWNER: every active branch. Others: only the active branches assigned in employee_branches. */
+    private List<BranchSummary> allowedBranches(Long employeeId, String roleCode) {
+        return RoleConstant.OWNER.equalsIgnoreCase(roleCode)
+                ? branchRepository.findAllActive()
+                : branchRepository.findActiveAssignedTo(employeeId);
     }
 
     private static BranchSummary findBranch(List<BranchSummary> branches, Long branchId) {
@@ -195,37 +162,18 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * Counts a wrong password; the Nth in a row locks the account and restarts the counter.
-     *
-     * @return the end of the lock when the account is locked after this attempt (by it, or by a concurrent one),
-     *         otherwise null
+     * Counts a wrong password; the Nth in a row locks the account and restarts the counter. Attempts during a lock
+     * (also one that a concurrent request just set) are neither counted nor extend the lock.
      */
-    private Instant registerFailedAttempt(UserAccount account, Instant now) {
+    private void registerFailedAttempt(UserAccount account, Instant now) {
         int counted = userAccountRepository.incrementFailedAttempts(account.getId(), now);
         if (counted == 0) {
-            // locked in the meantime by a concurrent attempt: neither counted nor extended
-            Instant lockedUntil = userAccountRepository.findLockedUntil(account.getId());
-            return lockedUntil != null && now.isBefore(lockedUntil) ? lockedUntil : null;
+            return;
         }
         if (userAccountRepository.findFailedAttempts(account.getId()) >= properties.maxFailedAttempts()) {
             Instant lockedUntil = now.plus(properties.lockDuration());
             userAccountRepository.lock(account.getId(), lockedUntil, now);
             log.warn("Account {} locked until {} after repeated failed sign-ins", account.getId(), lockedUntil);
-            return lockedUntil;
         }
-        return null;
-    }
-
-    private static SessionResponse toResponse(AuthenticatedUser user, List<BranchSummary> branches,
-            BranchSummary currentBranch) {
-        return toResponse(user, branches, currentBranch, user.passwordChangeRequired());
-    }
-
-    private static SessionResponse toResponse(AuthenticatedUser user, List<BranchSummary> branches,
-            BranchSummary currentBranch, boolean passwordChangeRequired) {
-        return new SessionResponse(
-                new EmployeeSummary(user.employeeId(), user.fullName(), user.email(), user.phone(), user.role()),
-                new BusinessSummary(user.businessId(), user.businessName()),
-                branches, currentBranch, passwordChangeRequired);
     }
 }

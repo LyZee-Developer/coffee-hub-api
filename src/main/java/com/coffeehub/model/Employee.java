@@ -1,14 +1,18 @@
 package com.coffeehub.model;
 
-import com.coffeehub.enumeration.EmployeeRole;
+import com.coffeehub.enumeration.Gender;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -19,35 +23,62 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Employee extends BaseEntity {
+public class Employee extends AuditableEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Setter(AccessLevel.NONE)
+    private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "business_id", nullable = false)
-    private Business business;
+    @JoinColumn(name = "role_id", nullable = false)
+    private Role role;
+
+    // The unique index is on lower(employee_code); do not add unique = true here.
+    @Column(name = "employee_code", nullable = false, length = 20)
+    private String employeeCode;
 
     @Column(name = "full_name", nullable = false, length = 150)
     private String fullName;
 
-    // The DB unique index is on lower(email); do not add unique = true here.
-    @Column(name = "email", nullable = false, length = 254)
-    private String email;
-
-    @Column(name = "phone", length = 32)
-    private String phone;
+    @Column(name = "full_name_en", length = 150)
+    private String fullNameEn;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false, length = 20)
-    private EmployeeRole role;
+    @Column(name = "gender", nullable = false, length = 10)
+    private Gender gender;
 
-    @Column(name = "active", nullable = false)
-    private boolean active;
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
 
-    public Employee(Business business, String fullName, String email, String phone, EmployeeRole role, boolean active) {
-        this.business = business;
-        this.fullName = fullName;
-        this.email = email;
-        this.phone = phone;
+    @Column(name = "card_identity_no", length = 30)
+    private String cardIdentityNo;
+
+    @Column(name = "phone_1", length = 32)
+    private String phone1;
+
+    @Column(name = "phone_2", length = 32)
+    private String phone2;
+
+    @Column(name = "address", length = 255)
+    private String address;
+
+    @Column(name = "job_title", length = 80)
+    private String jobTitle;
+
+    @Column(name = "hire_date")
+    private LocalDate hireDate;
+
+    @Column(name = "end_date")
+    private LocalDate endDate;
+
+    @Column(name = "is_active", nullable = false)
+    private boolean active = true;
+
+    public Employee(Role role, String employeeCode, String fullName, Gender gender) {
         this.role = role;
-        this.active = active;
+        this.employeeCode = employeeCode;
+        this.fullName = fullName;
+        this.gender = gender;
     }
 }

@@ -12,13 +12,6 @@ public interface ErrorCode {
     String ACCESS_DENIED = "ACCESS_DENIED";
     String BRANCH_NOT_ALLOWED = "BRANCH_NOT_ALLOWED";
     String NOT_FOUND = "NOT_FOUND";
-    String PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
-    String INVALID_CURRENT_PASSWORD = "INVALID_CURRENT_PASSWORD";
-    String EMAIL_TAKEN = "EMAIL_TAKEN";
-    String BRANCH_CODE_TAKEN = "BRANCH_CODE_TAKEN";
-    String BRANCH_NAME_TAKEN = "BRANCH_NAME_TAKEN";
-    String LAST_ACTIVE_BRANCH = "LAST_ACTIVE_BRANCH";
-    String SELF_CHANGE_NOT_ALLOWED = "SELF_CHANGE_NOT_ALLOWED";
     String INTERNAL_ERROR = "INTERNAL_ERROR";
 
     /** Not listed in the contract: Spring MVC rejects the request before any controller runs. */

@@ -1,5 +1,6 @@
 package com.coffeehub.security;
 
+import com.coffeehub.constant.RoleConstant;
 import java.util.List;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -10,7 +11,7 @@ public class SessionAuthentication extends AbstractAuthenticationToken {
     private final AuthenticatedUser user;
 
     public SessionAuthentication(AuthenticatedUser user) {
-        super(List.of(new SimpleGrantedAuthority("ROLE_" + user.role().name())));
+        super(List.of(new SimpleGrantedAuthority(RoleConstant.AUTHORITY_PREFIX + user.roleCode())));
         this.user = user;
         setAuthenticated(true);
     }

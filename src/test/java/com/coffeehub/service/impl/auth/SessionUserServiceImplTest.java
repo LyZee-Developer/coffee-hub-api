@@ -3,9 +3,10 @@ package com.coffeehub.service.impl.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import com.coffeehub.enumeration.EmployeeRole;
-import com.coffeehub.model.Business;
+import com.coffeehub.constant.RoleConstant;
+import com.coffeehub.enumeration.Gender;
 import com.coffeehub.model.Employee;
+import com.coffeehub.model.Role;
 import com.coffeehub.model.UserAccount;
 import com.coffeehub.repository.UserAccountRepository;
 import com.coffeehub.security.AuthenticatedUser;
@@ -30,16 +31,18 @@ class SessionUserServiceImplTest {
     @InjectMocks
     private SessionUserServiceImpl service;
 
-    private UserAccount account(boolean enabled, boolean employeeActive) {
-        Business business = new Business("Demo Coffee Co.");
-        ReflectionTestUtils.setField(business, "id", 3L);
-        Employee employee = new Employee(business, "Sokha Chan", "sokha@example.test", "012", EmployeeRole.MANAGER,
-                employeeActive);
+    private void account(boolean enabled, boolean employeeActive) {
+        Role role = new Role(RoleConstant.MANAGER, "អ្នកគ្រប់គ្រង");
+        role.setNameEn("Manager");
+        ReflectionTestUtils.setField(role, "id", 2L);
+        Employee employee = new Employee(role, "EMP012", "សុខា", Gender.FEMALE);
+        employee.setFullNameEn("Sokha");
+        employee.setActive(employeeActive);
         ReflectionTestUtils.setField(employee, "id", 12L);
-        UserAccount account = new UserAccount(employee, "hash", enabled, PASSWORD_CHANGED);
+        UserAccount account = new UserAccount(employee, "sokha", "hash", PASSWORD_CHANGED);
+        account.setEnabled(enabled);
         ReflectionTestUtils.setField(account, "id", 5L);
         when(repository.findForSession(5L)).thenReturn(Optional.of(account));
-        return account;
     }
 
     @Test
@@ -52,9 +55,10 @@ class SessionUserServiceImplTest {
         assertThat(user).hasValueSatisfying(u -> {
             assertThat(u.accountId()).isEqualTo(5L);
             assertThat(u.employeeId()).isEqualTo(12L);
-            assertThat(u.businessId()).isEqualTo(3L);
-            assertThat(u.businessName()).isEqualTo("Demo Coffee Co.");
-            assertThat(u.role()).isEqualTo(EmployeeRole.MANAGER);
+            assertThat(u.employee().employeeCode()).isEqualTo("EMP012");
+            assertThat(u.employee().username()).isEqualTo("sokha");
+            assertThat(u.employee().role().code()).isEqualTo(RoleConstant.MANAGER);
+            assertThat(u.roleCode()).isEqualTo(RoleConstant.MANAGER);
             assertThat(u.branchId()).isEqualTo(7L);
             assertThat(u.tokenExpiresAt()).isEqualTo(EXP);
         });
@@ -80,7 +84,7 @@ class SessionUserServiceImplTest {
 
     @Test
     void acceptsATokenIssuedInTheSameSecondAsThePasswordChange() {
-        account(true, true);
+        account(true, true); // password_changed_at is 08:00:00.600; iat only has second precision
         assertThat(service.loadActiveUser(5L, 12L, null, Instant.parse("2026-12-13T08:00:00Z"), EXP)).isPresent();
     }
 
@@ -95,23 +99,4 @@ class SessionUserServiceImplTest {
         when(repository.findForSession(404L)).thenReturn(Optional.empty());
         assertThat(service.loadActiveUser(404L, 12L, null, Instant.parse("2026-12-13T08:30:00Z"), EXP)).isEmpty();
     }
-
-    @Test
-    void thePrincipalCarriesThePendingPasswordChangeFlag() {
-        UserAccount account = account(true, true);
-        Instant iat = Instant.parse("2026-12-13T08:30:00Z");
-
-        assertThat(service.loadActiveUser(5L, 12L, null, iat, EXP)).hasValueSatisfying(
-                u -> assertThat(u.passwordChangeRequired()).isFalse());
-        account.setMustChangePassword(true);
-        assertThat(service.loadActiveUser(5L, 12L, null, iat, EXP)).hasValueSatisfying(
-                u -> assertThat(u.passwordChangeRequired()).isTrue());
-    }
-
-    @Test
-    void aTokenIssuedInTheSameSecondAsThePasswordChangeIsAccepted() {
-        account(true, true); // password_changed_at 08:00:00.600
-        assertThat(service.loadActiveUser(5L, 12L, null, Instant.parse("2026-12-13T08:00:00Z"), EXP)).isPresent();
-    }
 }
-

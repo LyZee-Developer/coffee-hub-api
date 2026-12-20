@@ -4,7 +4,7 @@ import com.coffeehub.constant.AuthConstant;
 import com.coffeehub.constant.ErrorCode;
 import org.springframework.http.HttpStatus;
 
-/** Unknown email or wrong password: the same answer for both. */
+/** Unknown username or wrong password: the same answer for both. */
 public class InvalidCredentialsException extends ApiException {
 
     public InvalidCredentialsException() {

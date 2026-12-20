@@ -12,13 +12,13 @@ import java.util.function.Function;
 /**
  * Looks up enum values from text (query parameters, stored strings). Matching ignores case and surrounding spaces.
  *
- * <p>For request bodies Spring already turns {@code "MANAGER"} into {@code EmployeeRole.MANAGER}; use this class
+ * <p>For request bodies Spring already turns {@code "MALE"} into {@code Gender.MALE}; use this class
  * when the text arrives some other way.
  *
  * <pre>{@code
- * Optional<EmployeeRole> role = EnumUtils.findByName(EmployeeRole.class, "manager");   // MANAGER
- * EnumUtils.isValidName(EmployeeRole.class, "BARISTA");                              // false
- * EnumUtils.names(EmployeeRole.class);                                               // [OWNER, MANAGER, CASHIER]
+ * Optional<Gender> gender = EnumUtils.findByName(Gender.class, "male");   // MALE
+ * EnumUtils.isValidName(Gender.class, "UNKNOWN");                              // false
+ * EnumUtils.names(Gender.class);                                               // [MALE, FEMALE, OTHER]
  * }</pre>
  */
 public final class EnumUtils {
@@ -76,8 +76,8 @@ public final class EnumUtils {
     }
 
     /**
-     * Finds a constant by its own key instead of its name, e.g. {@code findBy(EmployeeSortField.class,
-     * EmployeeSortField::getKey, "fullName")}. Matching ignores case.
+     * Finds a constant by its own key instead of its name, e.g. {@code findBy(SortField.class,
+     * SortField::getKey, "fullName")}. Matching ignores case.
      */
     public static <E extends Enum<E>> Optional<E> findBy(Class<E> enumType, Function<E, String> keyOf, String key) {
         String stripped = StringUtils.stripToNull(key);

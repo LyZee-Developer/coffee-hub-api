@@ -25,7 +25,8 @@ import com.coffeehub.dto.BusinessSummary;
 import com.coffeehub.dto.EmployeeSummary;
 import com.coffeehub.dto.SessionResponse;
 import com.coffeehub.dto.BranchSummary;
-import com.coffeehub.enumeration.EmployeeRole;
+import com.coffeehub.constant.RoleConstant;
+import com.coffeehub.dto.RoleSummary;
 import com.coffeehub.exception.AccountDisabledException;
 import com.coffeehub.exception.AccountLockedException;
 import com.coffeehub.exception.InvalidCredentialsException;
@@ -105,23 +106,27 @@ class AuthControllerTest {
         exp = now.plus(12, ChronoUnit.HOURS);
     }
 
+    private static final BranchSummary RIVERSIDE = new BranchSummary(7L, "RS-01", "មាត់ទន្លេ", "Riverside");
+    private static final BranchSummary TOUL_KORK = new BranchSummary(8L, "TK-01", "ទួលគោក", null);
+
+    private static EmployeeSummary employee(String roleCode) {
+        return new EmployeeSummary(12L, "EMP012", "សុខា", "Sokha", "sokha",
+                new RoleSummary(2L, roleCode, "អ្នកគ្រប់គ្រង", null));
+    }
+
     private SessionResponse sessionResponse(BranchSummary current) {
-        return new SessionResponse(
-                new EmployeeSummary(12L, "Sokha Chan", "sokha@example.test", null, EmployeeRole.MANAGER),
-                new BusinessSummary(3L, "Demo Coffee Co."),
-                List.of(new BranchSummary(7L, "BR007", "Riverside"), new BranchSummary(8L, "BR008", "Toul Kork")),
-                current, false);
+        return new SessionResponse(employee(RoleConstant.MANAGER), new BusinessSummary("ហាងកាហ្វេ", "Coffee Hub"),
+                List.of(RIVERSIDE, TOUL_KORK), current);
     }
 
-    private AuthenticatedUser user(EmployeeRole role) {
-        return new AuthenticatedUser(1L, 10L, 3L, "Demo Coffee Co.", "Sokha Chan", "sokha@example.test", null,
-                role, null, exp, false);
+    private AuthenticatedUser user(String roleCode) {
+        return new AuthenticatedUser(1L, employee(roleCode), null, exp);
     }
 
-    private Cookie session(EmployeeRole role) {
-        when(sessionUserService.loadActiveUser(eq(1L), eq(10L), any(), any(), any()))
-                .thenReturn(Optional.of(user(role)));
-        return new Cookie("CH_SESSION", tokens.issue(1L, 10L, null, now, exp));
+    private Cookie session(String roleCode) {
+        when(sessionUserService.loadActiveUser(eq(1L), eq(12L), any(), any(), any()))
+                .thenReturn(Optional.of(user(roleCode)));
+        return new Cookie("CH_SESSION", tokens.issue(1L, 12L, roleCode, null, now, exp));
     }
 
     private static String json(String body) {
@@ -143,16 +148,25 @@ class AuthControllerTest {
         when(authService.login(any())).thenReturn(new IssuedSession(sessionResponse(null), "signed.jwt.value", exp));
 
         MvcResult result = mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
-                        .content(json("{\"email\":\"sokha@example.test\",\"password\":\"pw\"}")))
+                        .content(json("{\"username\":\"sokha\",\"password\":\"pw\"}")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.employee.id").value(12))
-                .andExpect(jsonPath("$.employee.fullName").value("Sokha Chan"))
-                .andExpect(jsonPath("$.employee.phone").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.employee.role").value("MANAGER"))
-                .andExpect(jsonPath("$.business.name").value("Demo Coffee Co."))
+                .andExpect(jsonPath("$.employee.employeeCode").value("EMP012"))
+                .andExpect(jsonPath("$.employee.fullName").value("សុខា"))
+                .andExpect(jsonPath("$.employee.fullNameEn").value("Sokha"))
+                .andExpect(jsonPath("$.employee.username").value("sokha"))
+                .andExpect(jsonPath("$.employee.email").doesNotExist())
+                .andExpect(jsonPath("$.employee.phone").doesNotExist())
+                .andExpect(jsonPath("$.employee.role.id").value(2))
+                .andExpect(jsonPath("$.employee.role.code").value("MANAGER"))
+                .andExpect(jsonPath("$.employee.role.nameEn").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.business.id").doesNotExist())
+                .andExpect(jsonPath("$.business.name").value("ហាងកាហ្វេ"))
+                .andExpect(jsonPath("$.business.nameEn").value("Coffee Hub"))
                 .andExpect(jsonPath("$.branches", hasSize(2)))
                 .andExpect(jsonPath("$.currentBranch").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.passwordChangeRequired").value(false))
+                .andExpect(jsonPath("$.passwordChangeRequired").doesNotExist())
+                .andExpect(jsonPath("$.branches[0].nameEn").value("Riverside"))
                 .andExpect(jsonPath("$.token").doesNotExist())
                 .andExpect(content().string(not(containsString("signed.jwt.value"))))
                 .andReturn();
@@ -174,28 +188,28 @@ class AuthControllerTest {
 
         mockMvc.perform(post(LOGIN).cookie(new Cookie("CH_SESSION", "garbage"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"sokha@example.test\",\"password\":\"pw\"}"))
+                        .content("{\"username\":\"sokha\",\"password\":\"pw\"}"))
                 .andExpect(status().isOk());
     }
 
     @Test
-    void loginTrimsTheEmailBeforeValidationAndHandsItOverTrimmed() throws Exception {
+    void loginTrimsTheUsernameBeforeValidationAndHandsItOverTrimmed() throws Exception {
         when(authService.login(any())).thenReturn(new IssuedSession(sessionResponse(null), "tok", exp));
 
         mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"  Sokha@Example.test \",\"password\":\" pw \"}"))
+                        .content("{\"username\":\"  Sokha.Chan \",\"password\":\" pw \"}"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<LoginRequest> captor = ArgumentCaptor.forClass(LoginRequest.class);
         verify(authService).login(captor.capture());
-        assertThat(captor.getValue().email()).isEqualTo("Sokha@Example.test");
+        assertThat(captor.getValue().username()).isEqualTo("Sokha.Chan");
         assertThat(captor.getValue().password()).isEqualTo(" pw "); // passwords are never trimmed
     }
 
     @Test
     void invalidLoginBodyGives400WithFieldErrors() throws Exception {
         mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"not-an-email\",\"password\":\"\"}"))
+                        .content("{\"username\":\"a b\",\"password\":\"\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.type").value("about:blank"))
@@ -204,7 +218,7 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.detail").value("Some fields are invalid."))
                 .andExpect(jsonPath("$.instance").value(LOGIN))
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.errors[?(@.field=='email')].message").value("Enter a valid email address."))
+                .andExpect(jsonPath("$.errors[?(@.field=='username')].message").value("Username is 3–50 letters, digits, dot, dash or underscore."))
                 .andExpect(jsonPath("$.errors[?(@.field=='password')].message").value("Enter your password."));
 
         verify(authService, never()).login(any());
@@ -232,7 +246,7 @@ class AuthControllerTest {
         when(authService.login(any())).thenThrow(new InvalidCredentialsException());
 
         mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"a@b.test\",\"password\":\"x\"}"))
+                        .content("{\"username\":\"sokha\",\"password\":\"x\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"))
@@ -245,7 +259,7 @@ class AuthControllerTest {
                 .thenThrow(new AccountLockedException(Instant.parse("2026-12-13T09:15:00Z")));
 
         mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"a@b.test\",\"password\":\"x\"}"))
+                        .content("{\"username\":\"sokha\",\"password\":\"x\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_LOCKED"))
                 .andExpect(jsonPath("$.lockedUntil").value("2026-12-13T09:15:00Z"));
@@ -256,7 +270,7 @@ class AuthControllerTest {
         when(authService.login(any())).thenThrow(new AccountDisabledException());
 
         mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"a@b.test\",\"password\":\"x\"}"))
+                        .content("{\"username\":\"sokha\",\"password\":\"x\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"));
     }
@@ -266,7 +280,7 @@ class AuthControllerTest {
         when(authService.login(any())).thenThrow(new InvalidCredentialsException());
 
         MvcResult result = mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"a@b.test\",\"password\":\"x\"}")).andReturn();
+                .content("{\"username\":\"sokha\",\"password\":\"x\"}")).andReturn();
 
         assertThat(cookieHeader(result, "CH_SESSION")).isNull();
     }
@@ -288,13 +302,13 @@ class AuthControllerTest {
 
     @Test
     void meWithAValidSessionReturnsTheSessionAndSetsACsrfCookieWhenMissing() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
-        when(authService.currentSession(any())).thenReturn(sessionResponse(new BranchSummary(7L, "BR007", "Riverside")));
+        Cookie cookie = session(RoleConstant.MANAGER);
+        when(authService.currentSession(any())).thenReturn(sessionResponse(RIVERSIDE));
 
         MvcResult result = mockMvc.perform(get(ME).cookie(cookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentBranch.id").value(7))
-                .andExpect(jsonPath("$.employee.email").value("sokha@example.test"))
+                .andExpect(jsonPath("$.employee.username").value("sokha"))
                 .andReturn();
 
         assertThat(cookieHeader(result, "XSRF-TOKEN")).isNotNull();
@@ -303,7 +317,7 @@ class AuthControllerTest {
 
     @Test
     void meDoesNotReissueTheCsrfCookieWhenTheRequestAlreadyHasOne() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
         when(authService.currentSession(any())).thenReturn(sessionResponse(null));
 
         MvcResult result = mockMvc.perform(get(ME).cookie(cookie, new Cookie("XSRF-TOKEN", CSRF)))
@@ -314,7 +328,7 @@ class AuthControllerTest {
 
     @Test
     void aTamperedTokenIs401() throws Exception {
-        Cookie valid = session(EmployeeRole.MANAGER);
+        Cookie valid = session(RoleConstant.MANAGER);
         String token = valid.getValue();
         int at = token.length() - 10;
         char replacement = token.charAt(at) == 'A' ? 'B' : 'A';
@@ -327,21 +341,21 @@ class AuthControllerTest {
 
     @Test
     void aTokenSignedWithAnotherKeyIs401() throws Exception {
-        session(EmployeeRole.MANAGER);
+        session(RoleConstant.MANAGER);
         String otherSecret = Base64.getEncoder().encodeToString(
                 "another-secret-another-secret-another-secret".getBytes());
         SessionTokenService other = new SessionTokenService(
                 new NimbusJwtEncoder(new ImmutableSecret<>(JwtConfig.parseSecret(otherSecret))));
 
-        mockMvc.perform(get(ME).cookie(new Cookie("CH_SESSION", other.issue(1L, 10L, null, now, exp))))
+        mockMvc.perform(get(ME).cookie(new Cookie("CH_SESSION", other.issue(1L, 12L, "MANAGER", null, now, exp))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
     }
 
     @Test
     void anExpiredTokenIs401() throws Exception {
-        session(EmployeeRole.MANAGER);
-        String expired = tokens.issue(1L, 10L, null, now.minusSeconds(7200), now.minusSeconds(1));
+        session(RoleConstant.MANAGER);
+        String expired = tokens.issue(1L, 12L, "MANAGER", null, now.minusSeconds(7200), now.minusSeconds(1));
 
         mockMvc.perform(get(ME).cookie(new Cookie("CH_SESSION", expired)))
                 .andExpect(status().isUnauthorized())
@@ -350,7 +364,7 @@ class AuthControllerTest {
 
     @Test
     void aTokenIsNotAcceptedFromTheAuthorizationHeaderOrAQueryParameter() throws Exception {
-        String token = session(EmployeeRole.MANAGER).getValue();
+        String token = session(RoleConstant.MANAGER).getValue();
 
         mockMvc.perform(get(ME).header("Authorization", "Bearer " + token))
                 .andExpect(status().isUnauthorized());
@@ -362,7 +376,7 @@ class AuthControllerTest {
     void aValidTokenForADisabledOrChangedAccountIs401() throws Exception {
         when(sessionUserService.loadActiveUser(anyLong(), anyLong(), any(), any(), any()))
                 .thenReturn(Optional.empty());
-        String token = tokens.issue(1L, 10L, null, now, exp);
+        String token = tokens.issue(1L, 12L, "MANAGER", null, now, exp);
 
         mockMvc.perform(get(ME).cookie(new Cookie("CH_SESSION", token)))
                 .andExpect(status().isUnauthorized())
@@ -389,7 +403,7 @@ class AuthControllerTest {
 
     @Test
     void switchingBranchWithoutACsrfHeaderIs403CsrfInvalid() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
 
         mockMvc.perform(put(CURRENT_BRANCH).cookie(cookie).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"branchId\":8}"))
@@ -401,7 +415,7 @@ class AuthControllerTest {
 
     @Test
     void switchingBranchWithAWrongCsrfHeaderIs403CsrfInvalid() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
 
         mockMvc.perform(put(CURRENT_BRANCH).cookie(cookie, new Cookie("XSRF-TOKEN", CSRF))
                         .header("X-XSRF-TOKEN", "something-else")
@@ -412,9 +426,9 @@ class AuthControllerTest {
 
     @Test
     void switchingBranchWithAMatchingCsrfHeaderReissuesTheSessionCookie() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
         when(authService.switchBranch(any(), eq(8L)))
-                .thenReturn(new IssuedSession(sessionResponse(new BranchSummary(8L, "BR008", "Toul Kork")), "new.jwt", exp));
+                .thenReturn(new IssuedSession(sessionResponse(TOUL_KORK), "new.jwt", exp));
 
         MvcResult result = mockMvc.perform(put(CURRENT_BRANCH).cookie(cookie, new Cookie("XSRF-TOKEN", CSRF))
                         .header("X-XSRF-TOKEN", CSRF)
@@ -439,7 +453,7 @@ class AuthControllerTest {
 
     @Test
     void switchingToAForbiddenBranchIs403BranchNotAllowed() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
         when(authService.switchBranch(any(), eq(99L))).thenThrow(new BranchNotAllowedException());
 
         mockMvc.perform(put(CURRENT_BRANCH).cookie(cookie, new Cookie("XSRF-TOKEN", CSRF))
@@ -451,7 +465,7 @@ class AuthControllerTest {
 
     @Test
     void switchingBranchValidatesTheBody() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
 
         for (String body : new String[] {"{}", "{\"branchId\":0}", "{\"branchId\":-3}"}) {
             mockMvc.perform(put(CURRENT_BRANCH).cookie(cookie, new Cookie("XSRF-TOKEN", CSRF))
@@ -475,7 +489,7 @@ class AuthControllerTest {
 
     @Test
     void logoutClearsBothCookiesAndIs204() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
 
         MvcResult result = mockMvc.perform(post(LOGOUT).cookie(cookie, new Cookie("XSRF-TOKEN", CSRF))
                         .header("X-XSRF-TOKEN", CSRF))
@@ -489,7 +503,7 @@ class AuthControllerTest {
 
     @Test
     void logoutWorksWithAnExpiredOrMissingSession() throws Exception {
-        String expired = tokens.issue(1L, 10L, null, now.minusSeconds(7200), now.minusSeconds(1));
+        String expired = tokens.issue(1L, 12L, "MANAGER", null, now.minusSeconds(7200), now.minusSeconds(1));
 
         for (Cookie stale : new Cookie[] {new Cookie("CH_SESSION", expired), new Cookie("CH_SESSION", "garbage")}) {
             MvcResult result = mockMvc.perform(post(LOGOUT).cookie(stale, new Cookie("XSRF-TOKEN", CSRF))
@@ -506,7 +520,7 @@ class AuthControllerTest {
 
     @Test
     void unknownPathsAre404ForSignedInUsersAnd401ForAnonymous() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
 
         mockMvc.perform(get("/api/v1/does-not-exist").cookie(cookie))
                 .andExpect(status().isNotFound())
@@ -519,17 +533,17 @@ class AuthControllerTest {
 
     @Test
     void aWrongRoleIs403AccessDeniedAndTheRightRoleIs200() throws Exception {
-        mockMvc.perform(get("/api/v1/probe/owner").cookie(session(EmployeeRole.CASHIER)))
+        mockMvc.perform(get("/api/v1/probe/owner").cookie(session(RoleConstant.CASHIER)))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
-        mockMvc.perform(get("/api/v1/probe/owner").cookie(session(EmployeeRole.OWNER)))
+        mockMvc.perform(get("/api/v1/probe/owner").cookie(session(RoleConstant.OWNER)))
                 .andExpect(status().isOk());
     }
 
     @Test
     void unexpectedErrorsAre500WithAGenericBodyAndNoStackTrace() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
 
         mockMvc.perform(get("/api/v1/probe/boom").cookie(cookie))
                 .andExpect(status().isInternalServerError())
@@ -542,7 +556,7 @@ class AuthControllerTest {
 
     @Test
     void methodNotAllowedKeepsItsStatusAndGetsACode() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
 
         mockMvc.perform(delete(ME).cookie(cookie, new Cookie("XSRF-TOKEN", CSRF)).header("X-XSRF-TOKEN", CSRF))
                 .andExpect(status().isMethodNotAllowed())
@@ -551,7 +565,7 @@ class AuthControllerTest {
 
     @Test
     void securityHeadersPreventCachingOfSessionResponses() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
         when(authService.currentSession(any())).thenReturn(sessionResponse(null));
 
         mockMvc.perform(get(ME).cookie(cookie))
@@ -563,7 +577,7 @@ class AuthControllerTest {
 
     @Test
     void aStringOrDecimalBranchIdIsRejectedInsteadOfBeingCoerced() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
 
         for (String body : new String[] {"{\"branchId\":\"12\"}", "{\"branchId\":12.9}", "{\"branchId\":12.0}",
                 "{\"branchId\":true}", "{\"branchId\":[12]}"}) {
@@ -578,217 +592,13 @@ class AuthControllerTest {
 
     @Test
     void aWholeNumberBranchIdIsStillAccepted() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
+        Cookie cookie = session(RoleConstant.MANAGER);
         when(authService.switchBranch(any(), eq(8L)))
-                .thenReturn(new IssuedSession(sessionResponse(new BranchSummary(8L, "BR008", "Toul Kork")), "new.jwt", exp));
+                .thenReturn(new IssuedSession(sessionResponse(TOUL_KORK), "new.jwt", exp));
 
         mockMvc.perform(put(CURRENT_BRANCH).cookie(cookie, new Cookie("XSRF-TOKEN", CSRF))
                         .header("X-XSRF-TOKEN", CSRF)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"branchId\":8}"))
                 .andExpect(status().isOk());
-    }
-
-    // --- PUT /auth/password -------------------------------------------------------------------------
-
-    private static final String PASSWORD = "/api/v1/auth/password";
-    private static final String CHANGE_BODY = "{\"currentPassword\":\"Temp-pass-123\",\"newPassword\":\"my own long password\"}";
-
-    private Cookie pendingSession(EmployeeRole role) {
-        when(sessionUserService.loadActiveUser(eq(1L), eq(10L), any(), any(), any()))
-                .thenReturn(Optional.of(new AuthenticatedUser(1L, 10L, 3L, "Demo Coffee Co.", "Sokha Chan",
-                        "sokha@example.test", null, role, null, exp, true)));
-        return new Cookie("CH_SESSION", tokens.issue(1L, 10L, null, now, exp));
-    }
-
-    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder changePassword(Cookie cookie,
-            String body) {
-        return put(PASSWORD).cookie(cookie, new Cookie("XSRF-TOKEN", CSRF)).header("X-XSRF-TOKEN", CSRF)
-                .contentType(MediaType.APPLICATION_JSON).content(body);
-    }
-
-    @Test
-    void changingThePasswordReissuesTheSessionCookieWithTheSameExpiry() throws Exception {
-        Cookie cookie = pendingSession(EmployeeRole.CASHIER);
-        SessionResponse done = new SessionResponse(
-                new EmployeeSummary(12L, "Sokha Chan", "sokha@example.test", null, EmployeeRole.CASHIER),
-                new BusinessSummary(3L, "Demo Coffee Co."), List.of(), null, false);
-        when(authService.changePassword(any(), any())).thenReturn(new IssuedSession(done, "fresh.jwt", exp));
-
-        MvcResult result = mockMvc.perform(changePassword(cookie, CHANGE_BODY))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.passwordChangeRequired").value(false))
-                .andExpect(jsonPath("$.employee.id").value(12))
-                .andExpect(content().string(not(containsString("fresh.jwt"))))
-                .andReturn();
-
-        String sessionCookie = cookieHeader(result, "CH_SESSION");
-        assertThat(sessionCookie).startsWith("CH_SESSION=fresh.jwt").contains("HttpOnly", "Secure", "SameSite=Lax");
-        // "same exp": the cookie lives for the time left, not for a fresh 12 hours
-        assertThat(sessionCookie).containsPattern("Max-Age=4(3199|3198|3197|3196|3195|3200)");
-        ArgumentCaptor<com.coffeehub.vo.auth.ChangePasswordRequest> captor =
-                ArgumentCaptor.forClass(com.coffeehub.vo.auth.ChangePasswordRequest.class);
-        verify(authService).changePassword(any(), captor.capture());
-        assertThat(captor.getValue().newPassword()).isEqualTo("my own long password");
-        assertThat(captor.getValue().toString()).doesNotContain("password", "Temp-pass");
-    }
-
-    @Test
-    void changingThePasswordNeedsACsrfHeaderAndASession() throws Exception {
-        Cookie cookie = pendingSession(EmployeeRole.CASHIER);
-
-        mockMvc.perform(put(PASSWORD).cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(CHANGE_BODY))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
-        mockMvc.perform(put(PASSWORD).cookie(new Cookie("XSRF-TOKEN", CSRF)).header("X-XSRF-TOKEN", CSRF)
-                        .contentType(MediaType.APPLICATION_JSON).content(CHANGE_BODY))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
-        verify(authService, never()).changePassword(any(), any());
-    }
-
-    @Test
-    void changingThePasswordValidatesTheBody() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
-
-        mockMvc.perform(changePassword(cookie, "{\"currentPassword\":\"\",\"newPassword\":\"short\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.errors[?(@.field=='currentPassword')]").exists())
-                .andExpect(jsonPath("$.errors[?(@.field=='newPassword')]").exists());
-        mockMvc.perform(changePassword(cookie, "{}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors", hasSize(2)));
-        mockMvc.perform(changePassword(cookie, "{\"currentPassword\":\"x\",\"newPassword\":\""
-                        + "a".repeat(129) + "\"}"))
-                .andExpect(status().isBadRequest());
-        verify(authService, never()).changePassword(any(), any());
-    }
-
-    @Test
-    void aSameAsCurrentPasswordIsAFieldErrorOnNewPassword() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
-        when(authService.changePassword(any(), any())).thenThrow(new com.coffeehub.exception.ValidationFailedException(
-                "newPassword", "Choose a password different from the current one."));
-
-        mockMvc.perform(changePassword(cookie, CHANGE_BODY))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.errors[0].field").value("newPassword"));
-    }
-
-    @Test
-    void aWrongCurrentPasswordIs400AndKeepsTheSession() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
-        when(authService.changePassword(any(), any()))
-                .thenThrow(new com.coffeehub.exception.InvalidCurrentPasswordException());
-
-        MvcResult result = mockMvc.perform(changePassword(cookie, CHANGE_BODY))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_CURRENT_PASSWORD"))
-                .andReturn();
-
-        assertThat(cookieHeader(result, "CH_SESSION")).isNull();
-    }
-
-    @Test
-    void aLockedAccountIs401WithLockedUntilAndTheSessionCookieIsCleared() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
-        when(authService.changePassword(any(), any()))
-                .thenThrow(new AccountLockedException(Instant.parse("2026-12-13T09:15:00Z")));
-
-        MvcResult result = mockMvc.perform(changePassword(cookie, CHANGE_BODY))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("ACCOUNT_LOCKED"))
-                .andExpect(jsonPath("$.lockedUntil").value("2026-12-13T09:15:00Z"))
-                .andReturn();
-
-        assertThat(cookieHeader(result, "CH_SESSION")).contains("Max-Age=0", "HttpOnly", "Path=/");
-    }
-
-    // --- the password-change gate (Feature 2 contract 1.2 and 3.10.1) -----------------------------------
-
-    @Test
-    void whilePendingMeLogoutAndChangePasswordStillWork() throws Exception {
-        Cookie cookie = pendingSession(EmployeeRole.CASHIER);
-        when(authService.currentSession(any())).thenReturn(new SessionResponse(
-                new EmployeeSummary(12L, "Sokha Chan", "sokha@example.test", null, EmployeeRole.CASHIER),
-                new BusinessSummary(3L, "Demo Coffee Co."), List.of(), null, true));
-        when(authService.changePassword(any(), any())).thenReturn(new IssuedSession(
-                sessionResponse(null), "fresh.jwt", exp));
-
-        mockMvc.perform(get(ME).cookie(cookie))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.passwordChangeRequired").value(true));
-        mockMvc.perform(changePassword(cookie, CHANGE_BODY)).andExpect(status().isOk());
-        mockMvc.perform(post(LOGOUT).cookie(cookie, new Cookie("XSRF-TOKEN", CSRF)).header("X-XSRF-TOKEN", CSRF))
-                .andExpect(status().isNoContent());
-    }
-
-    @Test
-    void whilePendingEverythingElseIs403PasswordChangeRequiredCurrentBranchIncluded() throws Exception {
-        Cookie cookie = pendingSession(EmployeeRole.CASHIER);
-
-        mockMvc.perform(put(CURRENT_BRANCH).cookie(cookie, new Cookie("XSRF-TOKEN", CSRF))
-                        .header("X-XSRF-TOKEN", CSRF)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"branchId\":8}"))
-                .andExpect(status().isForbidden())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
-        mockMvc.perform(get("/api/v1/does-not-exist").cookie(cookie))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
-        verify(authService, never()).switchBranch(any(), any());
-    }
-
-    @Test
-    void theGateComesBeforeTheRoleCheck() throws Exception {
-        // a pending CASHIER on an owner-only endpoint: the gate answers, not ACCESS_DENIED
-        mockMvc.perform(get("/api/v1/probe/owner").cookie(pendingSession(EmployeeRole.CASHIER)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
-        mockMvc.perform(get("/api/v1/probe/owner").cookie(pendingSession(EmployeeRole.OWNER)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
-    }
-
-    @Test
-    void csrfComesBeforeTheGateAndTheSessionCheckComesBeforeIt() throws Exception {
-        Cookie cookie = pendingSession(EmployeeRole.CASHIER);
-
-        mockMvc.perform(put(CURRENT_BRANCH).cookie(cookie).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"branchId\":8}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
-        mockMvc.perform(get("/api/v1/does-not-exist"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
-    }
-
-    @Test
-    void loginIsNotBlockedByAStalePendingSessionCookie() throws Exception {
-        pendingSession(EmployeeRole.CASHIER);
-        when(authService.login(any())).thenReturn(new IssuedSession(sessionResponse(null), "tok", exp));
-
-        mockMvc.perform(post(LOGIN).cookie(new Cookie("CH_SESSION", "whatever"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"sokha@example.test\",\"password\":\"pw\"}"))
-                .andExpect(status().isOk());
-    }
-
-    @Test
-    void aNewPasswordIsLimitedTo72BytesButTheCurrentOneMayBeUpTo128() throws Exception {
-        Cookie cookie = session(EmployeeRole.MANAGER);
-        when(authService.changePassword(any(), any())).thenReturn(new IssuedSession(sessionResponse(null), "t", exp));
-
-        mockMvc.perform(changePassword(cookie, "{\"currentPassword\":\"" + "c".repeat(128)
-                        + "\",\"newPassword\":\"" + "n".repeat(72) + "\"}"))
-                .andExpect(status().isOk());
-        mockMvc.perform(changePassword(cookie, "{\"currentPassword\":\"x\",\"newPassword\":\"" + "n".repeat(73) + "\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("newPassword"))
-                .andExpect(jsonPath("$.errors[0].message").value("Use at most 72 characters."));
-        mockMvc.perform(changePassword(cookie, "{\"currentPassword\":\"x\",\"newPassword\":\"" + "\u1780".repeat(25) + "\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("newPassword"));
     }
 }

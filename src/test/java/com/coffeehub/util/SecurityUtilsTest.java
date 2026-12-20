@@ -2,7 +2,9 @@ package com.coffeehub.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.coffeehub.enumeration.EmployeeRole;
+import com.coffeehub.constant.RoleConstant;
+import com.coffeehub.dto.EmployeeSummary;
+import com.coffeehub.dto.RoleSummary;
 import com.coffeehub.security.AuthenticatedUser;
 import com.coffeehub.security.SessionAuthentication;
 import jakarta.servlet.http.Cookie;
@@ -57,12 +59,39 @@ class SecurityUtilsTest {
         assertThat(SecurityUtils.currentUser()).isEmpty();
     }
 
+    private static AuthenticatedUser userWithRole(String roleCode) {
+        EmployeeSummary employee = new EmployeeSummary(10L, "EMP010", "សុខា", null, "sokha",
+                new RoleSummary(2L, roleCode, "តួនាទី", null));
+        return new AuthenticatedUser(1L, employee, null, Instant.parse("2026-12-13T10:00:00Z"));
+    }
+
     @Test
     void currentUser_returnsTheSignedInUser() {
-        AuthenticatedUser user = new AuthenticatedUser(1L, 10L, 3L, "Demo Coffee Co.", "Test Person",
-                "test@example.test", null, EmployeeRole.CASHIER, null, Instant.parse("2026-12-13T10:00:00Z"), true);
+        AuthenticatedUser user = userWithRole(RoleConstant.CASHIER);
         SecurityContextHolder.getContext().setAuthentication(new SessionAuthentication(user));
 
         assertThat(SecurityUtils.currentUser()).contains(user);
+        assertThat(SecurityUtils.currentEmployeeId()).contains(10L);
+    }
+
+    @Test
+    void currentEmployeeId_isEmptyWhenNobodyIsSignedIn() {
+        assertThat(SecurityUtils.currentEmployeeId()).isEmpty(); // so the audit columns stay null (dev seed)
+    }
+
+    @Test
+    void sessionAuthentication_hasTheRolePrefixPlusTheRoleCodeAsAuthority() {
+        SessionAuthentication authentication = new SessionAuthentication(userWithRole(RoleConstant.OWNER));
+
+        assertThat(authentication.getAuthorities()).extracting(Object::toString).containsExactly("ROLE_OWNER");
+    }
+
+    @Test
+    void isOwner_comparesTheRoleCodeIgnoringCase() {
+        SecurityContextHolder.getContext().setAuthentication(new SessionAuthentication(userWithRole("owner")));
+
+        assertThat(SecurityUtils.isOwner()).isTrue();
+        assertThat(SecurityUtils.hasRole(RoleConstant.MANAGER)).isFalse();
+        assertThat(SecurityUtils.hasAnyRole(RoleConstant.MANAGER, RoleConstant.OWNER)).isTrue();
     }
 }

@@ -3,13 +3,17 @@ package com.coffeehub.model;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import java.io.Serializable;
-import java.util.Objects;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+/** Composite primary key of {@code employee_branches}. equals/hashCode are required for a composite key. */
 @Embeddable
 @Getter
+@EqualsAndHashCode
+@AllArgsConstructor
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class EmployeeBranchId implements Serializable {
 
@@ -18,21 +22,4 @@ public class EmployeeBranchId implements Serializable {
 
     @Column(name = "branch_id", nullable = false)
     private Long branchId;
-
-    public EmployeeBranchId(Long employeeId, Long branchId) {
-        this.employeeId = employeeId;
-        this.branchId = branchId;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        return o instanceof EmployeeBranchId other
-                && Objects.equals(employeeId, other.employeeId)
-                && Objects.equals(branchId, other.branchId);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(employeeId, branchId);
-    }
 }

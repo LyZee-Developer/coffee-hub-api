@@ -3,6 +3,13 @@ package com.coffeehub;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.coffeehub.repository.BranchRepository;
+import com.coffeehub.repository.BusinessSettingsRepository;
+import com.coffeehub.repository.EmployeeBranchRepository;
+import com.coffeehub.repository.EmployeeRepository;
+import com.coffeehub.repository.InvitationRepository;
+import com.coffeehub.repository.PermissionRepository;
+import com.coffeehub.repository.RolePermissionRepository;
+import com.coffeehub.repository.RoleRepository;
 import com.coffeehub.repository.UserAccountRepository;
 import com.coffeehub.service.AuthService;
 import org.junit.jupiter.api.Test;
@@ -32,32 +39,34 @@ class ApplicationWiringTest {
     @Autowired
     private BranchRepository branchRepository;
     @Autowired
-    private SecurityFilterChain securityFilterChain;
-
+    private RoleRepository roleRepository;
     @Autowired
-    private jakarta.persistence.EntityManager entityManager;
-
-    /** Hibernate parses and type-checks the hand-built list queries (every sort, every filter) without a database. */
-    @Test
-    void theEmployeeListQueriesAreValidHql() {
-        for (String sort : new String[] {"fullName,asc", "email,desc", "role,asc", "role,desc", "createdAt,desc"}) {
-            var filter = new com.coffeehub.specification.filter.EmployeeRequestFilter(1, 10, sort, "ann", 
-                    com.coffeehub.enumeration.EmployeeRole.MANAGER, 7L, com.coffeehub.enumeration.EmployeeStatus.ACTIVE);
-            entityManager.createQuery(com.coffeehub.repository.EmployeeSearchRepositoryImplAccess.pageHql(filter),
-                    com.coffeehub.view.EmployeeRow.class);
-            entityManager.createQuery(com.coffeehub.repository.EmployeeSearchRepositoryImplAccess.countHql(filter),
-                    Long.class);
-        }
-        var none = new com.coffeehub.specification.filter.EmployeeRequestFilter(null, null, null, null, null, null, null);
-        entityManager.createQuery(com.coffeehub.repository.EmployeeSearchRepositoryImplAccess.pageHql(none),
-                com.coffeehub.view.EmployeeRow.class);
-    }
+    private EmployeeRepository employeeRepository;
+    @Autowired
+    private EmployeeBranchRepository employeeBranchRepository;
+    @Autowired
+    private BusinessSettingsRepository businessSettingsRepository;
+    @Autowired
+    private PermissionRepository permissionRepository;
+    @Autowired
+    private RolePermissionRepository rolePermissionRepository;
+    @Autowired
+    private InvitationRepository invitationRepository;
+    @Autowired
+    private SecurityFilterChain securityFilterChain;
 
     @Test
     void contextStartsWithAllQueriesAndMappingsParsed() {
         assertThat(authService).isNotNull();
         assertThat(userAccountRepository).isNotNull();
         assertThat(branchRepository).isNotNull();
+        assertThat(roleRepository).isNotNull();
+        assertThat(employeeRepository).isNotNull();
+        assertThat(employeeBranchRepository).isNotNull();
+        assertThat(businessSettingsRepository).isNotNull();
+        assertThat(permissionRepository).isNotNull();
+        assertThat(rolePermissionRepository).isNotNull();
+        assertThat(invitationRepository).isNotNull();
         assertThat(securityFilterChain).isNotNull();
     }
 }

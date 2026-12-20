@@ -10,23 +10,26 @@ import org.springframework.data.repository.query.Param;
 
 public interface UserAccountRepository extends JpaRepository<UserAccount, Long> {
 
-    /** Sign-in lookup (db-design 5.1): lower() on both sides to hit uk_employees_email_lower. */
+    /** Sign-in lookup: lower() on both sides so it uses uk_user_accounts_username_lower (case-insensitive login). */
     @Query("""
             select ua from UserAccount ua
             join fetch ua.employee e
-            join fetch e.business
-            where lower(e.email) = lower(:email)
+            join fetch e.role
+            where lower(ua.username) = lower(:username)
             """)
-    Optional<UserAccount> findForLogin(@Param("email") String email);
+    Optional<UserAccount> findForLogin(@Param("username") String username);
 
-    /** Per-request session check, by primary key, with everything the principal needs. */
+    /** Per-request session check, by primary key, with everything the principal needs (no extra queries). */
     @Query("""
             select ua from UserAccount ua
             join fetch ua.employee e
-            join fetch e.business
+            join fetch e.role
             where ua.id = :id
             """)
     Optional<UserAccount> findForSession(@Param("id") Long id);
+
+    @Query("select count(ua) > 0 from UserAccount ua where lower(ua.username) = lower(:username)")
+    boolean existsByUsernameIgnoringCase(@Param("username") String username);
 
     /**
      * Counts one wrong password, unless the account is locked right now (attempts during a lock neither count
@@ -62,8 +65,4 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
 
     @Query("select ua.lockedUntil from UserAccount ua where ua.id = :id")
     Instant findLockedUntil(@Param("id") Long id);
-
-    /** The account of one employee (1:1). */
-    @Query("select ua from UserAccount ua where ua.employee.id = :employeeId")
-    Optional<UserAccount> findByEmployeeId(@Param("employeeId") Long employeeId);
 }

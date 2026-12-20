@@ -1,13 +1,14 @@
 package com.coffeehub.config;
 
-import com.coffeehub.enumeration.EmployeeRole;
-import com.coffeehub.model.Business;
-import com.coffeehub.model.Employee;
+import com.coffeehub.constant.RoleConstant;
+import com.coffeehub.enumeration.Gender;
 import com.coffeehub.model.Branch;
+import com.coffeehub.model.Employee;
+import com.coffeehub.model.Role;
 import com.coffeehub.model.UserAccount;
-import com.coffeehub.repository.BusinessRepository;
-import com.coffeehub.repository.EmployeeRepository;
 import com.coffeehub.repository.BranchRepository;
+import com.coffeehub.repository.EmployeeRepository;
+import com.coffeehub.repository.RoleRepository;
 import com.coffeehub.repository.UserAccountRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -21,56 +22,77 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Dev only: one fake business, two branches and an OWNER whose sign-in comes from env vars
- * COFFEEHUB_DEV_OWNER_EMAIL / COFFEEHUB_DEV_OWNER_PASSWORD. Idempotent; never logs the values.
+ * Dev only: two demo branches, an OWNER employee and its login. The sign-in comes from env vars
+ * COFFEEHUB_DEV_OWNER_USERNAME / COFFEEHUB_DEV_OWNER_PASSWORD. Idempotent; never logs the values.
+ * The company row and the roles already exist: the Flyway migration creates them.
  */
 @Component
 @Profile("dev")
 @Slf4j
 public class DevDataSeeder implements ApplicationRunner {
 
-    private final BusinessRepository businessRepository;
+    private static final String OWNER_EMPLOYEE_CODE = "EMP001";
+
     private final BranchRepository branchRepository;
+    private final RoleRepository roleRepository;
     private final EmployeeRepository employeeRepository;
     private final UserAccountRepository userAccountRepository;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
-    private final String ownerEmail;
+    private final String ownerUsername;
     private final String ownerPassword;
 
-    public DevDataSeeder(BusinessRepository businessRepository, BranchRepository branchRepository,
+    public DevDataSeeder(BranchRepository branchRepository, RoleRepository roleRepository,
             EmployeeRepository employeeRepository, UserAccountRepository userAccountRepository,
             PasswordEncoder passwordEncoder, Clock clock,
-            @Value("${COFFEEHUB_DEV_OWNER_EMAIL:}") String ownerEmail,
+            @Value("${COFFEEHUB_DEV_OWNER_USERNAME:}") String ownerUsername,
             @Value("${COFFEEHUB_DEV_OWNER_PASSWORD:}") String ownerPassword) {
-        this.businessRepository = businessRepository;
         this.branchRepository = branchRepository;
+        this.roleRepository = roleRepository;
         this.employeeRepository = employeeRepository;
         this.userAccountRepository = userAccountRepository;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
-        this.ownerEmail = ownerEmail == null ? "" : ownerEmail.strip();
+        this.ownerUsername = ownerUsername == null ? "" : ownerUsername.strip();
         this.ownerPassword = ownerPassword == null ? "" : ownerPassword;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (ownerEmail.isEmpty() || ownerPassword.isEmpty()) {
-            log.warn("Dev seed skipped: set COFFEEHUB_DEV_OWNER_EMAIL and COFFEEHUB_DEV_OWNER_PASSWORD to create the demo owner.");
+        if (ownerUsername.isEmpty() || ownerPassword.isEmpty()) {
+            log.warn("Dev seed skipped: set COFFEEHUB_DEV_OWNER_USERNAME and COFFEEHUB_DEV_OWNER_PASSWORD to create the demo owner.");
             return;
         }
-        if (employeeRepository.existsByEmailIgnoringCase(ownerEmail)) {
+        if (userAccountRepository.existsByUsernameIgnoringCase(ownerUsername)) {
             log.info("Dev seed skipped: the demo owner already exists.");
             return;
         }
+        if (employeeRepository.existsByEmployeeCodeIgnoringCase(OWNER_EMPLOYEE_CODE)) {
+            log.warn("Dev seed skipped: employee {} exists but has a different username.", OWNER_EMPLOYEE_CODE);
+            return;
+        }
+        Role ownerRole = roleRepository.findByCodeIgnoringCase(RoleConstant.OWNER)
+                .orElseThrow(() -> new IllegalStateException("Role OWNER is missing: did the Flyway migration run?"));
+
+        createBranchIfMissing("DT-01", "ផ្សារថ្មី", "Downtown");
+        createBranchIfMissing("RS-01", "មាត់ទន្លេ", "Riverside");
+
+        Employee owner = new Employee(ownerRole, OWNER_EMPLOYEE_CODE, "ម្ចាស់ហាងសាកល្បង", Gender.OTHER);
+        owner.setFullNameEn("Demo Owner");
+        employeeRepository.save(owner);
+
         Instant now = Instant.now(clock);
-        Business business = businessRepository.save(new Business("Demo Coffee Co."));
-        branchRepository.save(new Branch(business, "DT-01", "Demo Branch - Downtown", true));
-        branchRepository.save(new Branch(business, "RS-01", "Demo Branch - Riverside", true));
-        Employee owner = employeeRepository.save(
-                new Employee(business, "Demo Owner", ownerEmail, null, EmployeeRole.OWNER, true));
-        userAccountRepository.save(new UserAccount(owner, passwordEncoder.encode(ownerPassword), true, now));
-        log.info("Dev seed created the demo business, two branches and an owner account.");
+        userAccountRepository.save(new UserAccount(owner, ownerUsername, passwordEncoder.encode(ownerPassword), now));
+        log.info("Dev seed created the demo branches, an owner employee and its login.");
+    }
+
+    private void createBranchIfMissing(String code, String name, String nameEn) {
+        if (branchRepository.findByCodeIgnoringCase(code).isPresent()) {
+            return;
+        }
+        Branch branch = new Branch(code, name);
+        branch.setNameEn(nameEn);
+        branchRepository.save(branch);
     }
 }

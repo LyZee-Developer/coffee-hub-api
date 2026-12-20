@@ -11,6 +11,16 @@ Spring Boot 4 REST API for Coffee Hub (Java 21, Spring Security, Spring Data JPA
    ```
    The API listens on http://localhost:8080. Check `GET /api/v1/health`.
 
+### Database and dev login
+- Flyway creates the Organisation tables (`V1__create_organisation_tables.sql`). After the 2026-12-20 redesign the
+  old V1-V3 migrations are gone, so empty your local `coffee_hub` database once (drop and re-create it, or
+  `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`) before the first start.
+- Dev login: put `SPRING_PROFILES_ACTIVE=dev`, `COFFEEHUB_DEV_OWNER_USERNAME` and `COFFEEHUB_DEV_OWNER_PASSWORD`
+  (fake values) in `.env`. On start the dev seed creates branches `DT-01` and `RS-01`, the OWNER employee `EMP001`
+  and its login. It is skipped if the username already exists.
+- Sign in with `POST /api/v1/auth/login` and `{ "username": "...", "password": "..." }`
+  (contract: `docs/features/04-organisation/api-contract.md`).
+
 ## Tests
 ```bash
 ./mvnw test

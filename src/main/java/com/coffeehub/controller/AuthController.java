@@ -2,12 +2,10 @@ package com.coffeehub.controller;
 
 import com.coffeehub.constant.ApiUrlConstant;
 import com.coffeehub.dto.SessionResponse;
-import com.coffeehub.exception.AccountLockedException;
 import com.coffeehub.security.AuthCookieService;
 import com.coffeehub.security.AuthenticatedUser;
 import com.coffeehub.service.AuthService;
 import com.coffeehub.service.AuthService.IssuedSession;
-import com.coffeehub.vo.auth.ChangePasswordRequest;
 import com.coffeehub.vo.auth.CurrentBranchRequest;
 import com.coffeehub.vo.auth.LoginRequest;
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,21 +45,6 @@ public class AuthController {
     public ResponseEntity<SessionResponse> currentBranch(@AuthenticationPrincipal AuthenticatedUser user,
             @Valid @RequestBody CurrentBranchRequest request, HttpServletResponse httpResponse) {
         IssuedSession issued = authService.switchBranch(user, request.branchId());
-        cookies.writeSession(httpResponse, issued.token(), issued.expiresAt());
-        return ResponseEntity.ok(issued.session());
-    }
-
-    /** A lock ends this session too: the cookie is cleared before the 401 is produced. */
-    @PutMapping(ApiUrlConstant.AUTH_PASSWORD)
-    public ResponseEntity<SessionResponse> changePassword(@AuthenticationPrincipal AuthenticatedUser user,
-            @Valid @RequestBody ChangePasswordRequest request, HttpServletResponse httpResponse) {
-        IssuedSession issued;
-        try {
-            issued = authService.changePassword(user, request);
-        } catch (AccountLockedException ex) {
-            cookies.clearSession(httpResponse);
-            throw ex;
-        }
         cookies.writeSession(httpResponse, issued.token(), issued.expiresAt());
         return ResponseEntity.ok(issued.session());
     }

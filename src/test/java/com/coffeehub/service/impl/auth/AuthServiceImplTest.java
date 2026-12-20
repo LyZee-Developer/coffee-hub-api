@@ -12,22 +12,24 @@ import static org.mockito.Mockito.when;
 
 import com.coffeehub.config.AuthProperties;
 import com.coffeehub.dto.BranchSummary;
-import com.coffeehub.enumeration.EmployeeRole;
+import com.coffeehub.constant.RoleConstant;
+import com.coffeehub.dto.EmployeeSummary;
+import com.coffeehub.dto.RoleSummary;
+import com.coffeehub.enumeration.Gender;
 import com.coffeehub.exception.AccountDisabledException;
 import com.coffeehub.exception.AccountLockedException;
 import com.coffeehub.exception.InvalidCredentialsException;
-import com.coffeehub.exception.InvalidCurrentPasswordException;
-import com.coffeehub.exception.ValidationFailedException;
 import com.coffeehub.exception.BranchNotAllowedException;
-import com.coffeehub.model.Business;
+import com.coffeehub.model.BusinessSettings;
 import com.coffeehub.model.Employee;
+import com.coffeehub.model.Role;
 import com.coffeehub.model.UserAccount;
 import com.coffeehub.repository.BranchRepository;
+import com.coffeehub.repository.BusinessSettingsRepository;
 import com.coffeehub.repository.UserAccountRepository;
 import com.coffeehub.security.AuthenticatedUser;
 import com.coffeehub.security.SessionTokenService;
 import com.coffeehub.service.AuthService.IssuedSession;
-import com.coffeehub.vo.auth.ChangePasswordRequest;
 import com.coffeehub.vo.auth.LoginRequest;
 import java.time.Clock;
 import java.time.Duration;
@@ -42,6 +44,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.beans.BeanUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -54,12 +57,15 @@ class AuthServiceImplTest {
     private static final String HASH = "real-hash";
     private static final long ACCOUNT_ID = 5L;
     private static final long EMPLOYEE_ID = 12L;
-    private static final long BUSINESS_ID = 3L;
+    private static final BranchSummary RIVERSIDE = new BranchSummary(7L, "RS-01", "មាត់ទន្លេ", "Riverside");
+    private static final BranchSummary TOUL_KORK = new BranchSummary(8L, "TK-01", "ទួលគោក", null);
 
     @Mock
     private UserAccountRepository accounts;
     @Mock
     private BranchRepository branches;
+    @Mock
+    private BusinessSettingsRepository businessSettings;
     @Mock
     private PasswordEncoder encoder;
     @Mock
@@ -73,67 +79,78 @@ class AuthServiceImplTest {
         when(encoder.encode(any())).thenReturn(DUMMY);
         when(encoder.matches("right", HASH)).thenReturn(true);
         when(encoder.matches("wrong", HASH)).thenReturn(false);
-        when(tokens.issue(anyLong(), anyLong(), any(), any(), any())).thenReturn("signed-token");
+        when(tokens.issue(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn("signed-token");
+        BusinessSettings settings = BeanUtils.instantiateClass(BusinessSettings.class); // its constructor is protected
+        ReflectionTestUtils.setField(settings, "name", "ហាងកាហ្វេ");
+        ReflectionTestUtils.setField(settings, "nameEn", "Coffee Hub");
+        when(businessSettings.findById(BusinessSettings.SINGLE_ROW_ID)).thenReturn(Optional.of(settings));
     }
 
     private AuthServiceImpl serviceAt(Instant now) {
-        return new AuthServiceImpl(accounts, branches, encoder, tokens, properties, Clock.fixed(now, ZoneOffset.UTC));
+        return new AuthServiceImpl(accounts, branches, businessSettings, encoder, tokens, properties, Clock.fixed(now, ZoneOffset.UTC));
     }
 
-    private UserAccount account(EmployeeRole role, boolean enabled, boolean employeeActive, Instant lockedUntil) {
-        Business business = new Business("Demo Coffee Co.");
-        ReflectionTestUtils.setField(business, "id", BUSINESS_ID);
-        Employee employee = new Employee(business, "Sokha Chan", "sokha@example.test", null, role, employeeActive);
+    private UserAccount account(String roleCode, boolean enabled, boolean employeeActive, Instant lockedUntil) {
+        Role role = new Role(roleCode, "តួនាទី");
+        ReflectionTestUtils.setField(role, "id", 2L);
+        Employee employee = new Employee(role, "EMP012", "សុខា", Gender.FEMALE);
+        employee.setFullNameEn("Sokha");
+        employee.setActive(employeeActive);
         ReflectionTestUtils.setField(employee, "id", EMPLOYEE_ID);
-        UserAccount account = new UserAccount(employee, HASH, enabled, NOW.minusSeconds(86400));
+        UserAccount account = new UserAccount(employee, "sokha", HASH, NOW.minusSeconds(86400));
+        account.setEnabled(enabled);
         ReflectionTestUtils.setField(account, "id", ACCOUNT_ID);
         ReflectionTestUtils.setField(account, "lockedUntil", lockedUntil);
-        when(accounts.findForLogin("sokha@example.test")).thenReturn(Optional.of(account));
+        when(accounts.findForLogin("sokha")).thenReturn(Optional.of(account));
         return account;
     }
 
     private static LoginRequest login(String password) {
-        return new LoginRequest("  sokha@example.test ", password);
+        return new LoginRequest("  sokha ", password);
     }
 
     // --- login: success and branches ---------------------------------------------------------------
 
     @Test
     void successfulLoginWithOneBranchSelectsItAndIssuesAToken() {
-        account(EmployeeRole.CASHIER, true, true, null);
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID)).thenReturn(List.of(new BranchSummary(7L, "BR007", "Riverside")));
+        account(RoleConstant.CASHIER, true, true, null);
+        when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of(RIVERSIDE));
 
         IssuedSession issued = serviceAt(NOW).login(login("right"));
 
         assertThat(issued.token()).isEqualTo("signed-token");
         assertThat(issued.expiresAt()).isEqualTo(NOW.plus(Duration.ofHours(12)));
         assertThat(issued.session().employee().id()).isEqualTo(EMPLOYEE_ID);
-        assertThat(issued.session().employee().fullName()).isEqualTo("Sokha Chan");
-        assertThat(issued.session().employee().role()).isEqualTo(EmployeeRole.CASHIER);
-        assertThat(issued.session().business().id()).isEqualTo(BUSINESS_ID);
-        assertThat(issued.session().branches()).containsExactly(new BranchSummary(7L, "BR007", "Riverside"));
-        assertThat(issued.session().currentBranch()).isEqualTo(new BranchSummary(7L, "BR007", "Riverside"));
+        assertThat(issued.session().employee().employeeCode()).isEqualTo("EMP012");
+        assertThat(issued.session().employee().fullName()).isEqualTo("សុខា");
+        assertThat(issued.session().employee().fullNameEn()).isEqualTo("Sokha");
+        assertThat(issued.session().employee().username()).isEqualTo("sokha");
+        assertThat(issued.session().employee().role().code()).isEqualTo(RoleConstant.CASHIER);
+        assertThat(issued.session().business().name()).isEqualTo("ហាងកាហ្វេ");
+        assertThat(issued.session().business().nameEn()).isEqualTo("Coffee Hub");
+        assertThat(issued.session().branches()).containsExactly(RIVERSIDE);
+        assertThat(issued.session().currentBranch()).isEqualTo(RIVERSIDE);
         verify(accounts).recordSuccessfulLogin(ACCOUNT_ID, NOW);
-        verify(tokens).issue(ACCOUNT_ID, EMPLOYEE_ID, 7L, NOW, NOW.plus(Duration.ofHours(12)));
+        verify(tokens).issue(ACCOUNT_ID, EMPLOYEE_ID, "CASHIER", 7L, NOW, NOW.plus(Duration.ofHours(12)));
     }
 
     @Test
     void loginWithSeveralBranchesLeavesTheCurrentBranchUnset() {
-        account(EmployeeRole.MANAGER, true, true, null);
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID))
-                .thenReturn(List.of(new BranchSummary(7L, "BR007", "Riverside"), new BranchSummary(8L, "BR008", "Toul Kork")));
+        account(RoleConstant.MANAGER, true, true, null);
+        when(branches.findActiveAssignedTo(EMPLOYEE_ID))
+                .thenReturn(List.of(RIVERSIDE, TOUL_KORK));
 
         IssuedSession issued = serviceAt(NOW).login(login("right"));
 
         assertThat(issued.session().branches()).hasSize(2);
         assertThat(issued.session().currentBranch()).isNull();
-        verify(tokens).issue(eq(ACCOUNT_ID), eq(EMPLOYEE_ID), isNull(), eq(NOW), any());
+        verify(tokens).issue(eq(ACCOUNT_ID), eq(EMPLOYEE_ID), eq("MANAGER"), isNull(), eq(NOW), any());
     }
 
     @Test
     void loginWithNoBranchesStillSucceeds() {
-        account(EmployeeRole.CASHIER, true, true, null);
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID)).thenReturn(List.of());
+        account(RoleConstant.CASHIER, true, true, null);
+        when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of());
 
         IssuedSession issued = serviceAt(NOW).login(login("right"));
 
@@ -142,32 +159,32 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void ownerGetsEveryActiveBranchOfTheBusinessAndNeverTheAssignmentQuery() {
-        account(EmployeeRole.OWNER, true, true, null);
-        when(branches.findActiveByBusiness(BUSINESS_ID))
-                .thenReturn(List.of(new BranchSummary(1L, "BR001", "A"), new BranchSummary(2L, "BR002", "B")));
+    void ownerGetsEveryActiveBranchAndNeverTheAssignmentQuery() {
+        account(RoleConstant.OWNER, true, true, null);
+        when(branches.findAllActive())
+                .thenReturn(List.of(new BranchSummary(1L, "DT-01", "ក", null), new BranchSummary(2L, "RS-01", "ខ", null)));
 
         IssuedSession issued = serviceAt(NOW).login(login("right"));
 
         assertThat(issued.session().branches()).hasSize(2);
-        verify(branches, never()).findActiveAssigned(anyLong(), anyLong());
+        verify(branches, never()).findActiveAssignedTo(anyLong());
     }
 
     @Test
     void nonOwnersNeverUseTheOwnerQuery() {
-        account(EmployeeRole.MANAGER, true, true, null);
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID)).thenReturn(List.of());
+        account(RoleConstant.MANAGER, true, true, null);
+        when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of());
 
         serviceAt(NOW).login(login("right"));
 
-        verify(branches, never()).findActiveByBusiness(anyLong());
+        verify(branches, never()).findAllActive();
     }
 
     // --- login: failures ------------------------------------------------------------------------
 
     @Test
-    void unknownEmailStillRunsBcryptAgainstTheDummyHashAndGivesTheGenericError() {
-        when(accounts.findForLogin("sokha@example.test")).thenReturn(Optional.empty());
+    void unknownUsernameStillRunsBcryptAgainstTheDummyHashAndGivesTheGenericError() {
+        when(accounts.findForLogin("sokha")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("whatever")))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -179,7 +196,7 @@ class AuthServiceImplTest {
 
     @Test
     void wrongPasswordIsCountedButDoesNotLockBeforeTheFifthFailure() {
-        account(EmployeeRole.MANAGER, true, true, null);
+        account(RoleConstant.MANAGER, true, true, null);
         when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(1);
         when(accounts.findFailedAttempts(ACCOUNT_ID)).thenReturn(4);
 
@@ -193,7 +210,7 @@ class AuthServiceImplTest {
 
     @Test
     void theFifthWrongPasswordLocksTheAccountForFifteenMinutes() {
-        account(EmployeeRole.MANAGER, true, true, null);
+        account(RoleConstant.MANAGER, true, true, null);
         when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(1);
         when(accounts.findFailedAttempts(ACCOUNT_ID)).thenReturn(5);
 
@@ -205,7 +222,7 @@ class AuthServiceImplTest {
 
     @Test
     void aConcurrentLockMeansNothingIsCountedOrExtended() {
-        account(EmployeeRole.MANAGER, true, true, null);
+        account(RoleConstant.MANAGER, true, true, null);
         when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(0);
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("wrong")))
@@ -216,7 +233,7 @@ class AuthServiceImplTest {
 
     @Test
     void wrongPasswordWhileLockedGivesTheGenericErrorAndNeitherCountsNorExtends() {
-        account(EmployeeRole.MANAGER, true, true, NOW.plusSeconds(60));
+        account(RoleConstant.MANAGER, true, true, NOW.plusSeconds(60));
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("wrong")))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -228,21 +245,21 @@ class AuthServiceImplTest {
     @Test
     void rightPasswordWhileLockedIsRefusedWithTheLockEndAndNothingIsReset() {
         Instant lockedUntil = NOW.plusSeconds(1);
-        account(EmployeeRole.MANAGER, true, true, lockedUntil);
+        account(RoleConstant.MANAGER, true, true, lockedUntil);
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("right")))
                 .isInstanceOfSatisfying(AccountLockedException.class,
                         ex -> assertThat(ex.getLockedUntil()).isEqualTo(lockedUntil));
 
         verify(accounts, never()).recordSuccessfulLogin(anyLong(), any());
-        verify(tokens, never()).issue(anyLong(), anyLong(), any(), any(), any());
+        verify(tokens, never()).issue(anyLong(), anyLong(), any(), any(), any(), any());
     }
 
     @Test
     void theLockEndsExactlyAtLockedUntil() {
         Instant lockedUntil = NOW;
-        account(EmployeeRole.MANAGER, true, true, lockedUntil);
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID)).thenReturn(List.of());
+        account(RoleConstant.MANAGER, true, true, lockedUntil);
+        when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of());
 
         IssuedSession issued = serviceAt(lockedUntil).login(login("right")); // now == locked_until: unlocked
 
@@ -252,7 +269,7 @@ class AuthServiceImplTest {
 
     @Test
     void oneSecondBeforeLockedUntilTheAccountIsStillLocked() {
-        account(EmployeeRole.MANAGER, true, true, NOW);
+        account(RoleConstant.MANAGER, true, true, NOW);
 
         assertThatThrownBy(() -> serviceAt(NOW.minusSeconds(1)).login(login("right")))
                 .isInstanceOf(AccountLockedException.class);
@@ -260,7 +277,7 @@ class AuthServiceImplTest {
 
     @Test
     void rightPasswordOnADisabledAccountIsAccountDisabled() {
-        account(EmployeeRole.MANAGER, false, true, null);
+        account(RoleConstant.MANAGER, false, true, null);
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("right")))
                 .isInstanceOf(AccountDisabledException.class);
@@ -270,7 +287,7 @@ class AuthServiceImplTest {
 
     @Test
     void rightPasswordForAnInactiveEmployeeIsAccountDisabled() {
-        account(EmployeeRole.MANAGER, true, false, null);
+        account(RoleConstant.MANAGER, true, false, null);
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("right")))
                 .isInstanceOf(AccountDisabledException.class);
@@ -278,7 +295,7 @@ class AuthServiceImplTest {
 
     @Test
     void lockTakesPrecedenceOverDisabledWhenThePasswordIsRight() {
-        account(EmployeeRole.MANAGER, false, true, NOW.plusSeconds(30));
+        account(RoleConstant.MANAGER, false, true, NOW.plusSeconds(30));
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("right")))
                 .isInstanceOf(AccountLockedException.class);
@@ -286,7 +303,7 @@ class AuthServiceImplTest {
 
     @Test
     void wrongPasswordOnADisabledAccountIsGenericAndStillCounted() {
-        account(EmployeeRole.MANAGER, false, false, null);
+        account(RoleConstant.MANAGER, false, false, null);
         when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(1);
         when(accounts.findFailedAttempts(ACCOUNT_ID)).thenReturn(1);
 
@@ -298,27 +315,29 @@ class AuthServiceImplTest {
 
     // --- /me and branch switching -----------------------------------------------------------------
 
-    private AuthenticatedUser user(EmployeeRole role, Long branchId) {
-        return new AuthenticatedUser(ACCOUNT_ID, EMPLOYEE_ID, BUSINESS_ID, "Demo Coffee Co.", "Sokha Chan",
-                "sokha@example.test", null, role, branchId, NOW.plus(Duration.ofHours(3)), false);
+    private AuthenticatedUser user(String roleCode, Long branchId) {
+        EmployeeSummary employee = new EmployeeSummary(EMPLOYEE_ID, "EMP012", "សុខា", "Sokha", "sokha",
+                new RoleSummary(2L, roleCode, "តួនាទី", null));
+        return new AuthenticatedUser(ACCOUNT_ID, employee, branchId, NOW.plus(Duration.ofHours(3)));
     }
 
     @Test
     void currentSessionKeepsTheTokenBranchWhileItIsStillAllowed() {
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID))
-                .thenReturn(List.of(new BranchSummary(7L, "BR007", "Riverside"), new BranchSummary(8L, "BR008", "Toul Kork")));
+        when(branches.findActiveAssignedTo(EMPLOYEE_ID))
+                .thenReturn(List.of(RIVERSIDE, TOUL_KORK));
 
-        var session = serviceAt(NOW).currentSession(user(EmployeeRole.MANAGER, 8L));
+        var session = serviceAt(NOW).currentSession(user(RoleConstant.MANAGER, 8L));
 
-        assertThat(session.currentBranch()).isEqualTo(new BranchSummary(8L, "BR008", "Toul Kork"));
-        assertThat(session.employee().email()).isEqualTo("sokha@example.test");
+        assertThat(session.currentBranch()).isEqualTo(TOUL_KORK);
+        assertThat(session.employee().username()).isEqualTo("sokha");
+        assertThat(session.business().name()).isEqualTo("ហាងកាហ្វេ");
     }
 
     @Test
     void currentSessionDropsABranchThatIsNoLongerAllowed() {
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID)).thenReturn(List.of(new BranchSummary(7L, "BR007", "Riverside")));
+        when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of(RIVERSIDE));
 
-        var session = serviceAt(NOW).currentSession(user(EmployeeRole.MANAGER, 8L));
+        var session = serviceAt(NOW).currentSession(user(RoleConstant.MANAGER, 8L));
 
         assertThat(session.currentBranch()).isNull();
         assertThat(session.branches()).hasSize(1);
@@ -326,247 +345,44 @@ class AuthServiceImplTest {
 
     @Test
     void currentSessionWithoutABranchClaimHasNoCurrentBranch() {
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID)).thenReturn(List.of(new BranchSummary(7L, "BR007", "Riverside")));
+        when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of(RIVERSIDE));
 
-        assertThat(serviceAt(NOW).currentSession(user(EmployeeRole.MANAGER, null)).currentBranch()).isNull();
+        assertThat(serviceAt(NOW).currentSession(user(RoleConstant.MANAGER, null)).currentBranch()).isNull();
     }
 
     @Test
     void switchingToAnAssignedBranchReissuesTheTokenWithTheSameExpiry() {
-        AuthenticatedUser user = user(EmployeeRole.MANAGER, null);
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID))
-                .thenReturn(List.of(new BranchSummary(7L, "BR007", "Riverside"), new BranchSummary(8L, "BR008", "Toul Kork")));
+        AuthenticatedUser user = user(RoleConstant.MANAGER, null);
+        when(branches.findActiveAssignedTo(EMPLOYEE_ID))
+                .thenReturn(List.of(RIVERSIDE, TOUL_KORK));
 
         IssuedSession issued = serviceAt(NOW).switchBranch(user, 8L);
 
-        assertThat(issued.session().currentBranch()).isEqualTo(new BranchSummary(8L, "BR008", "Toul Kork"));
+        assertThat(issued.session().currentBranch()).isEqualTo(TOUL_KORK);
         assertThat(issued.expiresAt()).isEqualTo(user.tokenExpiresAt());
-        verify(tokens).issue(ACCOUNT_ID, EMPLOYEE_ID, 8L, NOW, user.tokenExpiresAt());
+        verify(tokens).issue(ACCOUNT_ID, EMPLOYEE_ID, "MANAGER", 8L, NOW, user.tokenExpiresAt());
     }
 
     @Test
     void switchingToABranchThatIsNotAllowedIsRefused() {
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID)).thenReturn(List.of(new BranchSummary(7L, "BR007", "Riverside")));
+        when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of(RIVERSIDE));
 
-        assertThatThrownBy(() -> serviceAt(NOW).switchBranch(user(EmployeeRole.CASHIER, null), 99L))
+        assertThatThrownBy(() -> serviceAt(NOW).switchBranch(user(RoleConstant.CASHIER, null), 99L))
                 .isInstanceOf(BranchNotAllowedException.class);
 
-        verify(tokens, never()).issue(anyLong(), anyLong(), any(), any(), any());
+        verify(tokens, never()).issue(anyLong(), anyLong(), any(), any(), any(), any());
     }
 
     @Test
-    void anOwnerMayOnlyPickBranchesOfTheirOwnBusiness() {
-        when(branches.findActiveByBusiness(BUSINESS_ID)).thenReturn(List.of(new BranchSummary(1L, "BR001", "Mine")));
+    void anOwnerMayPickAnyActiveBranchButNotAnUnknownOne() {
+        when(branches.findAllActive()).thenReturn(List.of(new BranchSummary(1L, "DT-01", "ផ្សារថ្មី", "Downtown")));
 
-        IssuedSession ok = serviceAt(NOW).switchBranch(user(EmployeeRole.OWNER, null), 1L);
+        IssuedSession ok = serviceAt(NOW).switchBranch(user(RoleConstant.OWNER, null), 1L);
         assertThat(ok.session().currentBranch().id()).isEqualTo(1L);
 
-        // a branch of another business is not in the business-scoped list: same refusal as any other
-        assertThatThrownBy(() -> serviceAt(NOW).switchBranch(user(EmployeeRole.OWNER, null), 500L))
+        // an unknown or inactive branch is not in the owner's list: same refusal as any other
+        assertThatThrownBy(() -> serviceAt(NOW).switchBranch(user(RoleConstant.OWNER, null), 500L))
                 .isInstanceOf(BranchNotAllowedException.class);
-        verify(branches, never()).findActiveAssigned(anyLong(), anyLong());
-    }
-
-    // --- login: pending password change ---------------------------------------------------------
-
-    @Test
-    void loginReportsAPendingPasswordChangeAndStillSelectsTheOnlyBranch() {
-        UserAccount account = account(EmployeeRole.CASHIER, true, true, null);
-        account.setMustChangePassword(true);
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID)).thenReturn(List.of(new BranchSummary(7L, "BR007", "Riverside")));
-
-        IssuedSession issued = serviceAt(NOW).login(login("right"));
-
-        assertThat(issued.session().passwordChangeRequired()).isTrue();
-        assertThat(issued.session().currentBranch()).isEqualTo(new BranchSummary(7L, "BR007", "Riverside"));
-    }
-
-    @Test
-    void currentSessionReportsThePrincipalsFlag() {
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID)).thenReturn(List.of());
-        AuthenticatedUser pending = new AuthenticatedUser(ACCOUNT_ID, EMPLOYEE_ID, BUSINESS_ID, "Demo Coffee Co.",
-                "Sokha Chan", "sokha@example.test", null, EmployeeRole.CASHIER, null, NOW.plusSeconds(60), true);
-
-        assertThat(serviceAt(NOW).currentSession(pending).passwordChangeRequired()).isTrue();
-    }
-
-    // --- changePassword -------------------------------------------------------------------------
-
-    private static ChangePasswordRequest change(String current, String next) {
-        return new ChangePasswordRequest(current, next);
-    }
-
-    private UserAccount accountForChange(boolean mustChange, Instant lockedUntil) {
-        UserAccount account = account(EmployeeRole.CASHIER, true, true, lockedUntil);
-        account.setMustChangePassword(mustChange);
-        account.setFailedLoginAttempts(2);
-        when(accounts.findForSession(ACCOUNT_ID)).thenReturn(Optional.of(account));
-        when(encoder.encode("brand new password")).thenReturn("new-hash");
-        return account;
-    }
-
-    @Test
-    void changingThePasswordStoresTheHashBumpsTheTimestampAndClearsThePendingFlag() {
-        UserAccount account = accountForChange(true, null);
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID)).thenReturn(List.of(new BranchSummary(7L, "BR007", "Riverside")));
-        AuthenticatedUser user = user(EmployeeRole.CASHIER, 7L);
-
-        IssuedSession issued = serviceAt(NOW).changePassword(user, change("right", "brand new password"));
-
-        assertThat(account.getPasswordHash()).isEqualTo("new-hash");
-        assertThat(account.getPasswordChangedAt()).isEqualTo(NOW);
-        assertThat(account.isMustChangePassword()).isFalse();
-        assertThat(account.getFailedLoginAttempts()).isZero();
-        assertThat(issued.session().passwordChangeRequired()).isFalse();
-        assertThat(issued.session().currentBranch()).isEqualTo(new BranchSummary(7L, "BR007", "Riverside"));
-        assertThat(issued.expiresAt()).isEqualTo(user.tokenExpiresAt()); // same exp
-        // iat = now (the same second as password_changed_at), so the new token is not "older than the change"
-        verify(tokens).issue(ACCOUNT_ID, EMPLOYEE_ID, 7L, NOW, user.tokenExpiresAt());
-        assertThat(issued.token()).isEqualTo("signed-token");
-    }
-
-    @Test
-    void theReissuedTokenDropsABranchThatIsNoLongerAllowed() {
-        accountForChange(false, null);
-        when(branches.findActiveAssigned(EMPLOYEE_ID, BUSINESS_ID)).thenReturn(List.of());
-
-        IssuedSession issued = serviceAt(NOW).changePassword(user(EmployeeRole.CASHIER, 7L),
-                change("right", "brand new password"));
-
-        assertThat(issued.session().currentBranch()).isNull();
-        verify(tokens).issue(eq(ACCOUNT_ID), eq(EMPLOYEE_ID), isNull(), eq(NOW), any());
-    }
-
-    @Test
-    void aWrongCurrentPasswordIsRefusedAndCountedLikeALoginFailure() {
-        UserAccount account = accountForChange(true, null);
-        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(1);
-        when(accounts.findFailedAttempts(ACCOUNT_ID)).thenReturn(3);
-
-        assertThatThrownBy(() -> serviceAt(NOW).changePassword(user(EmployeeRole.CASHIER, null),
-                change("wrong", "brand new password")))
-                .isInstanceOf(InvalidCurrentPasswordException.class);
-
-        verify(accounts).incrementFailedAttempts(ACCOUNT_ID, NOW);
-        verify(accounts, never()).lock(anyLong(), any(), any());
-        assertThat(account.getPasswordHash()).isEqualTo(HASH);
-        assertThat(account.isMustChangePassword()).isTrue();
-        verify(tokens, never()).issue(anyLong(), anyLong(), any(), any(), any());
-    }
-
-    @Test
-    void theWrongPasswordThatReachesTheLimitLocksAndAnswersAccountLocked() {
-        accountForChange(false, null);
-        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(1);
-        when(accounts.findFailedAttempts(ACCOUNT_ID)).thenReturn(5);
-
-        assertThatThrownBy(() -> serviceAt(NOW).changePassword(user(EmployeeRole.CASHIER, null),
-                change("wrong", "brand new password")))
-                .isInstanceOfSatisfying(AccountLockedException.class,
-                        ex -> assertThat(ex.getLockedUntil()).isEqualTo(NOW.plus(Duration.ofMinutes(15))));
-
-        verify(accounts).lock(ACCOUNT_ID, NOW.plus(Duration.ofMinutes(15)), NOW);
-    }
-
-    @Test
-    void aConcurrentLockDuringTheAttemptIsReportedAsLocked() {
-        accountForChange(false, null);
-        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(0);
-        when(accounts.findLockedUntil(ACCOUNT_ID)).thenReturn(NOW.plusSeconds(600));
-
-        assertThatThrownBy(() -> serviceAt(NOW).changePassword(user(EmployeeRole.CASHIER, null),
-                change("wrong", "brand new password")))
-                .isInstanceOfSatisfying(AccountLockedException.class,
-                        ex -> assertThat(ex.getLockedUntil()).isEqualTo(NOW.plusSeconds(600)));
-        verify(accounts, never()).lock(anyLong(), any(), any());
-    }
-
-    @Test
-    void anAlreadyLockedAccountIsRefusedEvenWithTheRightPasswordAndNothingIsCounted() {
-        Instant until = NOW.plusSeconds(120);
-        UserAccount account = accountForChange(true, until);
-
-        assertThatThrownBy(() -> serviceAt(NOW).changePassword(user(EmployeeRole.CASHIER, null),
-                change("right", "brand new password")))
-                .isInstanceOfSatisfying(AccountLockedException.class,
-                        ex -> assertThat(ex.getLockedUntil()).isEqualTo(until));
-
-        verify(accounts, never()).incrementFailedAttempts(anyLong(), any());
-        assertThat(account.getPasswordHash()).isEqualTo(HASH);
-        assertThat(account.isMustChangePassword()).isTrue();
-    }
-
-    @Test
-    void aNewPasswordEqualToTheCurrentOneIsAFieldErrorOnNewPasswordAndCountsForNothing() {
-        accountForChange(false, null);
-
-        assertThatThrownBy(() -> serviceAt(NOW).changePassword(user(EmployeeRole.CASHIER, null),
-                change("same password", "same password")))
-                .isInstanceOfSatisfying(ValidationFailedException.class,
-                        ex -> assertThat(ex.getIssues()).extracting("field").containsExactly("newPassword"));
-
-        verify(accounts, never()).incrementFailedAttempts(anyLong(), any());
-        verify(encoder, never()).matches(eq("same password"), any());
-    }
-
-    // --- passwords longer than BCrypt's 72 bytes -------------------------------------------------
-
-    private static final String LONG = "a".repeat(73);
-
-    @Test
-    void aPasswordOver72BytesIsAWrongPasswordAtLoginAndIsCountedWithoutTouchingBcryptWithIt() {
-        account(EmployeeRole.MANAGER, true, true, null);
-        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(1);
-        when(accounts.findFailedAttempts(ACCOUNT_ID)).thenReturn(1);
-
-        assertThatThrownBy(() -> serviceAt(NOW).login(login(LONG))).isInstanceOf(InvalidCredentialsException.class);
-
-        verify(accounts).incrementFailedAttempts(ACCOUNT_ID, NOW);
-        verify(encoder, never()).matches(eq(LONG), any());
-    }
-
-    @Test
-    void aMultiByteLoginPasswordIsMeasuredInBytes() {
-        account(EmployeeRole.MANAGER, true, true, null);
-        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(1);
-        when(accounts.findFailedAttempts(ACCOUNT_ID)).thenReturn(1);
-        String khmer73Bytes = "\u1780".repeat(24) + "a"; // 24 x 3 bytes + 1
-
-        assertThatThrownBy(() -> serviceAt(NOW).login(login(khmer73Bytes)))
-                .isInstanceOf(InvalidCredentialsException.class);
-        verify(encoder, never()).matches(eq(khmer73Bytes), any());
-    }
-
-    @Test
-    void aPasswordOf72BytesIsStillChecked() {
-        account(EmployeeRole.MANAGER, true, true, null);
-        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(1);
-        when(accounts.findFailedAttempts(ACCOUNT_ID)).thenReturn(1);
-        String exactly72 = "a".repeat(72);
-
-        assertThatThrownBy(() -> serviceAt(NOW).login(login(exactly72))).isInstanceOf(InvalidCredentialsException.class);
-        verify(encoder).matches(exactly72, HASH);
-    }
-
-    @Test
-    void aLongPasswordForAnUnknownEmailIsTheGenericErrorNotAnException() {
-        when(accounts.findForLogin("sokha@example.test")).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> serviceAt(NOW).login(login(LONG))).isInstanceOf(InvalidCredentialsException.class);
-        verify(encoder, never()).matches(eq(LONG), any());
-    }
-
-    @Test
-    void aCurrentPasswordOver72BytesIsInvalidCurrentPasswordAndCounted() {
-        accountForChange(false, null);
-        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(1);
-        when(accounts.findFailedAttempts(ACCOUNT_ID)).thenReturn(1);
-
-        assertThatThrownBy(() -> serviceAt(NOW).changePassword(user(EmployeeRole.CASHIER, null),
-                change(LONG, "brand new password")))
-                .isInstanceOf(InvalidCurrentPasswordException.class);
-
-        verify(accounts).incrementFailedAttempts(ACCOUNT_ID, NOW);
-        verify(encoder, never()).matches(eq(LONG), any());
+        verify(branches, never()).findActiveAssignedTo(anyLong());
     }
 }
