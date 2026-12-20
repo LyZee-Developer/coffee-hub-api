@@ -1,1 +1,60 @@
 # coffee-hub-api
+
+Spring Boot 4 REST API for Coffee Hub (Java 21, Spring Security, Spring Data JPA, PostgreSQL, Flyway).
+
+## Setup
+1. Create a PostgreSQL database `coffee_hub` and a user for it.
+2. Copy `.env.example` to `.env` and fill in the credentials (`.env` is git-ignored).
+3. Run:
+   ```bash
+   ./mvnw spring-boot:run
+   ```
+   The API listens on http://localhost:8080. Check `GET /api/v1/health`.
+
+## Tests
+```bash
+./mvnw test
+```
+
+## Project structure
+Package by **layer** (same layout as our earlier sale-management project). Each package has a `package-info.java` saying what belongs there.
+
+```
+src/main/java/com/coffeehub/
+├── CoffeeHubApiApplication.java
+├── config/                  # Spring config: Clock, SecurityConfig (moves to security/ in Feature 1), Jackson, web MVC
+├── constant/                # ApiUrlConstant (all API paths + public URL lists), per-feature constants
+├── controller/              # @RestController per feature: HealthController, MenuItemController, ...
+├── dto/                     # response records: HealthResponse, MenuItemResponse, PageResponse<T>
+├── vo/                      # request records with Bean Validation, one sub-package per feature
+│   └── menuitem/            #   e.g. MenuItemRequest
+├── enumeration/             # shared enums: ComponentStatus, OrderStatus, ...
+├── exception/               # GlobalExceptionHandler (RFC 7807 ProblemDetail) + business exceptions
+├── model/                   # JPA entities; sub-package per aggregate when it has several (model/order/)
+├── repository/              # Spring Data JPA interfaces; sub-packages mirror model/
+├── security/                # Feature 1: JWT, httpOnly auth cookie, auth filter, current user, Google sign-in
+├── service/                 # service interfaces: HealthService, MenuItemService, ...
+│   └── impl/
+│       └── health/          # implementations, one sub-package per feature: HealthServiceImpl
+├── specification/           # JPA Specifications for list/search endpoints
+│   └── filter/              # query-parameter filter objects (MenuItemRequestFilter)
+└── util/                    # small stateless helpers
+
+src/main/resources/
+├── application.properties   # no secrets; values from env vars / .env
+└── db/migration/            # Flyway V<n>__<description>.sql (database-developer only)
+
+src/test/java/com/coffeehub/ # mirrors main: controller/ (@WebMvcTest), service/impl/<feature>/ (unit tests)
+```
+
+Naming for a feature, e.g. menu items:
+`MenuItemController` → `MenuItemService` / `service/impl/menuitem/MenuItemServiceImpl` → `MenuItemRepository` → `model/MenuItem`,
+with `vo/menuitem/MenuItemRequest`, `dto/MenuItemResponse`, `specification/MenuItemSpecification`, `specification/filter/MenuItemRequestFilter`.
+
+Rules (kept from the approved conventions in `CLAUDE.md`):
+- Calls go one way: `controller → service → repository`. Controllers never touch repositories or entities.
+- DTOs and request objects are Java `record`s written to match `api-contract.md`; a DTO never extends an entity.
+- Errors go through the one `GlobalExceptionHandler` as `ProblemDetail`; no custom response wrapper.
+- API paths are `/api/v1/<plural>` and are declared in `ApiUrlConstant`.
+- Lombok (approved 2026-12-13) keeps classes short: entities use `@Getter` `@Setter` `@NoArgsConstructor(access = PROTECTED)` (no setters on `id`/audit fields; never `@Data`, `@ToString` or `@EqualsAndHashCode` on entities); Spring beans use `@RequiredArgsConstructor`; logging uses `@Slf4j`. DTOs and requests stay records. Settings in `lombok.config`.
+- No shared base-service library unless approved first.
