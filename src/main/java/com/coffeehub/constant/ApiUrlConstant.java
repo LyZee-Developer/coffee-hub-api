@@ -15,6 +15,8 @@ public interface ApiUrlConstant {
     String AUTH_CURRENT_BRANCH = AUTH + "/current-branch";
     String AUTH_LOGOUT = AUTH + "/logout";
 
+    String BUSINESS_SETTINGS = API + "/business-settings";
+
     /** GET endpoints that can be called without signing in. */
     String[] PUBLIC_GET_URLS = {
         HEALTH

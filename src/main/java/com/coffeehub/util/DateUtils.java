@@ -19,15 +19,20 @@ import java.util.List;
  *
  * <p>Project rules:
  * <ul>
- *   <li>A moment in time is an {@link Instant} ({@code TIMESTAMPTZ} in the database, ISO-8601 UTC in the API).</li>
- *   <li>{@link LocalDate} / {@link LocalDateTime} are only for a calendar date or a wall-clock time, and always need
- *       a {@link ZoneId} to turn into an {@code Instant}.</li>
- *   <li>Never call {@code Instant.now()} or {@code LocalDate.now()} directly: pass the injected {@link Clock}, so
- *       tests can fix the time.</li>
+ *   <li>Date-time fields of entities ({@code TIMESTAMPTZ} columns) are a {@link LocalDateTime} in UTC. Get "now"
+ *       with {@link #nowUtc(Clock)}; the JVM and Hibernate are both set to UTC, so the value is always UTC wall
+ *       time.</li>
+ *   <li>A moment in the API, a JWT or a lock message is an {@link Instant} (ISO-8601 UTC with {@code Z}). Convert at
+ *       the boundary with {@link #toUtcInstant(LocalDateTime)} and {@link #toUtcLocalDateTime(Instant)}.</li>
+ *   <li>Any other {@link LocalDate} / {@link LocalDateTime} (a branch's local day or time) needs a {@link ZoneId}
+ *       to turn into an {@code Instant}.</li>
+ *   <li>Never call {@code Instant.now()}, {@code LocalDateTime.now()} or {@code LocalDate.now()} directly: pass the
+ *       injected {@link Clock}, so tests can fix the time.</li>
  * </ul>
  *
  * <pre>{@code
- * Instant now = DateUtils.now(clock);
+ * LocalDateTime createdAt = DateUtils.nowUtc(clock);      // entity field
+ * Instant now = DateUtils.now(clock);                     // API / JWT moment
  * LocalDate today = DateUtils.today(clock, branchZone);
  * Instant from = DateUtils.startOfDay(today, branchZone);
  * Instant to = DateUtils.startOfNextDay(today, branchZone);   // query: created_at >= from and created_at < to
@@ -45,6 +50,21 @@ public final class DateUtils {
     /** The current moment from the injected clock. */
     public static Instant now(Clock clock) {
         return Instant.now(clock);
+    }
+
+    /** The current UTC wall-clock time from the injected clock, for entity date-time fields. */
+    public static LocalDateTime nowUtc(Clock clock) {
+        return LocalDateTime.now(clock.withZone(UTC));
+    }
+
+    /** An entity's UTC {@code LocalDateTime} as the moment the API and JWT use. */
+    public static Instant toUtcInstant(LocalDateTime utcDateTime) {
+        return toInstant(utcDateTime, UTC);
+    }
+
+    /** A moment as the UTC {@code LocalDateTime} an entity stores. */
+    public static LocalDateTime toUtcLocalDateTime(Instant instant) {
+        return toLocalDateTime(instant, UTC);
     }
 
     /** Today's date in the given zone (a branch in Phnom Penh and the UTC server can be on different dates). */

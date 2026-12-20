@@ -11,6 +11,7 @@ import com.coffeehub.model.UserAccount;
 import com.coffeehub.repository.UserAccountRepository;
 import com.coffeehub.security.AuthenticatedUser;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,7 +23,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 @ExtendWith(MockitoExtension.class)
 class SessionUserServiceImplTest {
 
-    private static final Instant PASSWORD_CHANGED = Instant.parse("2026-12-13T08:00:00.600Z");
+    private static final LocalDateTime PASSWORD_CHANGED = LocalDateTime.of(2026, 12, 13, 8, 0, 0, 600_000_000);
     private static final Instant EXP = Instant.parse("2026-12-13T20:30:00Z");
 
     @Mock
@@ -35,7 +36,8 @@ class SessionUserServiceImplTest {
         Role role = new Role(RoleConstant.MANAGER, "អ្នកគ្រប់គ្រង");
         role.setNameEn("Manager");
         ReflectionTestUtils.setField(role, "id", 2L);
-        Employee employee = new Employee(role, "EMP012", "សុខា", Gender.FEMALE);
+        Employee employee = new Employee(role, "សុខា", Gender.FEMALE);
+        ReflectionTestUtils.setField(employee, "employeeCode", "EMP012");
         employee.setFullNameEn("Sokha");
         employee.setActive(employeeActive);
         ReflectionTestUtils.setField(employee, "id", 12L);

@@ -1,7 +1,7 @@
 package com.coffeehub.repository;
 
 import com.coffeehub.model.UserAccount;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -41,7 +41,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
             set ua.failedLoginAttempts = ua.failedLoginAttempts + 1, ua.updatedAt = :now
             where ua.id = :id and (ua.lockedUntil is null or ua.lockedUntil <= :now)
             """)
-    int incrementFailedAttempts(@Param("id") Long id, @Param("now") Instant now);
+    int incrementFailedAttempts(@Param("id") Long id, @Param("now") LocalDateTime now);
 
     @Query("select ua.failedLoginAttempts from UserAccount ua where ua.id = :id")
     int findFailedAttempts(@Param("id") Long id);
@@ -53,7 +53,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
             set ua.failedLoginAttempts = 0, ua.lockedUntil = :lockedUntil, ua.updatedAt = :now
             where ua.id = :id
             """)
-    int lock(@Param("id") Long id, @Param("lockedUntil") Instant lockedUntil, @Param("now") Instant now);
+    int lock(@Param("id") Long id, @Param("lockedUntil") LocalDateTime lockedUntil, @Param("now") LocalDateTime now);
 
     @Modifying
     @Query("""
@@ -61,8 +61,8 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
             set ua.failedLoginAttempts = 0, ua.lockedUntil = null, ua.lastLoginAt = :now, ua.updatedAt = :now
             where ua.id = :id
             """)
-    int recordSuccessfulLogin(@Param("id") Long id, @Param("now") Instant now);
+    int recordSuccessfulLogin(@Param("id") Long id, @Param("now") LocalDateTime now);
 
     @Query("select ua.lockedUntil from UserAccount ua where ua.id = :id")
-    Instant findLockedUntil(@Param("id") Long id);
+    LocalDateTime findLockedUntil(@Param("id") Long id);
 }

@@ -66,5 +66,5 @@ Rules (kept from the approved conventions in `CLAUDE.md`):
 - DTOs and request objects are Java `record`s written to match `api-contract.md`; a DTO never extends an entity.
 - Errors go through the one `GlobalExceptionHandler` as `ProblemDetail`; no custom response wrapper.
 - API paths are `/api/v1/<plural>` and are declared in `ApiUrlConstant`.
-- Lombok (approved 2026-12-13) keeps classes short: entities use `@Getter` `@Setter` `@NoArgsConstructor(access = PROTECTED)` (no setters on `id`/audit fields; never `@Data`, `@ToString` or `@EqualsAndHashCode` on entities); Spring beans use `@RequiredArgsConstructor`; logging uses `@Slf4j`. DTOs and requests stay records. Settings in `lombok.config`.
+- Lombok (approved 2026-12-13) keeps classes short: entities use `@Getter` `@Setter` `@NoArgsConstructor` (no setters on `id`/audit fields; never `@Data`, `@ToString` or `@EqualsAndHashCode` on entities); Spring beans use `@RequiredArgsConstructor`; logging uses `@Slf4j`. DTOs and requests stay records. Settings in `lombok.config`.
 - No shared base-service library unless approved first.

@@ -20,10 +20,12 @@ import com.coffeehub.repository.UserAccountRepository;
 import com.coffeehub.security.AuthenticatedUser;
 import com.coffeehub.security.SessionTokenService;
 import com.coffeehub.service.AuthService;
+import com.coffeehub.util.DateUtils;
 import com.coffeehub.vo.auth.LoginRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -70,6 +72,8 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(noRollbackFor = ApiException.class)
     public IssuedSession login(LoginRequest request) {
         Instant now = Instant.now(clock);
+        // Entity columns are LocalDateTime in UTC; the JWT and the API keep the Instant.
+        LocalDateTime nowUtc = DateUtils.toUtcLocalDateTime(now);
         UserAccount account = userAccountRepository.findForLogin(request.username()).orElse(null);
         if (account == null) {
             matches(request.password(), dummyHash);
@@ -77,22 +81,22 @@ public class AuthServiceImpl implements AuthService {
         }
 
         boolean passwordMatches = matches(request.password(), account.getPasswordHash());
-        boolean locked = isLocked(account, now);
+        boolean locked = isLocked(account, nowUtc);
         if (!passwordMatches) {
             if (!locked) {
-                registerFailedAttempt(account, now);
+                registerFailedAttempt(account, nowUtc);
             }
             throw new InvalidCredentialsException();
         }
         if (locked) {
-            throw new AccountLockedException(account.getLockedUntil());
+            throw new AccountLockedException(DateUtils.toUtcInstant(account.getLockedUntil()));
         }
         Employee employee = account.getEmployee();
         if (!account.isEnabled() || !employee.isActive()) {
             throw new AccountDisabledException();
         }
 
-        userAccountRepository.recordSuccessfulLogin(account.getId(), now);
+        userAccountRepository.recordSuccessfulLogin(account.getId(), nowUtc);
 
         EmployeeSummary employeeSummary = EmployeeSummary.from(account);
         List<BranchSummary> branches = allowedBranches(employee.getId(), employeeSummary.role().code());
@@ -127,11 +131,11 @@ public class AuthServiceImpl implements AuthService {
         return new IssuedSession(session, token, user.tokenExpiresAt());
     }
 
-    /** The company name comes from business_settings row 1, which the migration always creates. */
+    /** The company name from business_settings row 1, or null while the owner has not saved the settings yet. */
     private BusinessSummary loadBusiness() {
-        BusinessSettings settings = businessSettingsRepository.findById(BusinessSettings.SINGLE_ROW_ID)
-                .orElseThrow(() -> new IllegalStateException("business_settings row 1 is missing."));
-        return BusinessSummary.from(settings);
+        return businessSettingsRepository.findById(BusinessSettings.SINGLE_ROW_ID)
+                .map(BusinessSummary::from)
+                .orElse(null);
     }
 
     /** OWNER: every active branch. Others: only the active branches assigned in employee_branches. */
@@ -157,7 +161,7 @@ public class AuthServiceImpl implements AuthService {
         return passwordEncoder.matches(rawPassword, hash);
     }
 
-    private static boolean isLocked(UserAccount account, Instant now) {
+    private static boolean isLocked(UserAccount account, LocalDateTime now) {
         return account.getLockedUntil() != null && now.isBefore(account.getLockedUntil());
     }
 
@@ -165,13 +169,13 @@ public class AuthServiceImpl implements AuthService {
      * Counts a wrong password; the Nth in a row locks the account and restarts the counter. Attempts during a lock
      * (also one that a concurrent request just set) are neither counted nor extend the lock.
      */
-    private void registerFailedAttempt(UserAccount account, Instant now) {
+    private void registerFailedAttempt(UserAccount account, LocalDateTime now) {
         int counted = userAccountRepository.incrementFailedAttempts(account.getId(), now);
         if (counted == 0) {
             return;
         }
         if (userAccountRepository.findFailedAttempts(account.getId()) >= properties.maxFailedAttempts()) {
-            Instant lockedUntil = now.plus(properties.lockDuration());
+            LocalDateTime lockedUntil = now.plus(properties.lockDuration());
             userAccountRepository.lock(account.getId(), lockedUntil, now);
             log.warn("Account {} locked until {} after repeated failed sign-ins", account.getId(), lockedUntil);
         }

@@ -5,10 +5,11 @@ import com.coffeehub.model.Branch;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface BranchRepository extends JpaRepository<Branch, Long> {
+public interface BranchRepository extends JpaRepository<Branch, Long>, JpaSpecificationExecutor<Branch> {
 
     /** lower() on both sides so the query can use the unique index uk_branches_code_lower. */
     @Query("select b from Branch b where lower(b.code) = lower(:code)")
@@ -23,12 +24,12 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
             """)
     List<BranchSummary> findAllActive();
 
-    /** Everyone else: only the active branches listed in employee_branches for this employee, sorted by code. */
+    /** Everyone else: active branches with an active employee_branches row for this employee, sorted by code. */
     @Query("""
             select new com.coffeehub.dto.BranchSummary(b.id, b.code, b.name, b.nameEn)
-            from Branch b, EmployeeBranch eb
-            where eb.id.employeeId = :employeeId
-              and eb.id.branchId = b.id
+            from EmployeeBranch eb join eb.branch b
+            where eb.employee.id = :employeeId
+              and eb.active = true
               and b.active = true
             order by lower(b.code), b.id
             """)

@@ -72,11 +72,13 @@ class SecurityUtilsTest {
 
         assertThat(SecurityUtils.currentUser()).contains(user);
         assertThat(SecurityUtils.currentEmployeeId()).contains(10L);
+        assertThat(SecurityUtils.currentUsername()).contains("sokha"); // what the audit columns store
     }
 
     @Test
     void currentEmployeeId_isEmptyWhenNobodyIsSignedIn() {
-        assertThat(SecurityUtils.currentEmployeeId()).isEmpty(); // so the audit columns stay null (dev seed)
+        assertThat(SecurityUtils.currentEmployeeId()).isEmpty();
+        assertThat(SecurityUtils.currentUsername()).isEmpty(); // so the audit columns stay null (dev seed)
     }
 
     @Test

@@ -34,6 +34,7 @@ import com.coffeehub.vo.auth.LoginRequest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -44,7 +45,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.beans.BeanUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -53,6 +53,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 class AuthServiceImplTest {
 
     private static final Instant NOW = Instant.parse("2026-12-13T08:30:00Z");
+    /** The same moment as the entity columns store it: UTC LocalDateTime. */
+    private static final LocalDateTime NOW_UTC = LocalDateTime.of(2026, 12, 13, 8, 30);
     private static final String DUMMY = "dummy-hash";
     private static final String HASH = "real-hash";
     private static final long ACCOUNT_ID = 5L;
@@ -80,7 +82,7 @@ class AuthServiceImplTest {
         when(encoder.matches("right", HASH)).thenReturn(true);
         when(encoder.matches("wrong", HASH)).thenReturn(false);
         when(tokens.issue(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn("signed-token");
-        BusinessSettings settings = BeanUtils.instantiateClass(BusinessSettings.class); // its constructor is protected
+        BusinessSettings settings = new BusinessSettings();
         ReflectionTestUtils.setField(settings, "name", "ហាងកាហ្វេ");
         ReflectionTestUtils.setField(settings, "nameEn", "Coffee Hub");
         when(businessSettings.findById(BusinessSettings.SINGLE_ROW_ID)).thenReturn(Optional.of(settings));
@@ -90,14 +92,15 @@ class AuthServiceImplTest {
         return new AuthServiceImpl(accounts, branches, businessSettings, encoder, tokens, properties, Clock.fixed(now, ZoneOffset.UTC));
     }
 
-    private UserAccount account(String roleCode, boolean enabled, boolean employeeActive, Instant lockedUntil) {
+    private UserAccount account(String roleCode, boolean enabled, boolean employeeActive, LocalDateTime lockedUntil) {
         Role role = new Role(roleCode, "តួនាទី");
         ReflectionTestUtils.setField(role, "id", 2L);
-        Employee employee = new Employee(role, "EMP012", "សុខា", Gender.FEMALE);
+        Employee employee = new Employee(role, "សុខា", Gender.FEMALE);
+        ReflectionTestUtils.setField(employee, "employeeCode", "EMP012");
         employee.setFullNameEn("Sokha");
         employee.setActive(employeeActive);
         ReflectionTestUtils.setField(employee, "id", EMPLOYEE_ID);
-        UserAccount account = new UserAccount(employee, "sokha", HASH, NOW.minusSeconds(86400));
+        UserAccount account = new UserAccount(employee, "sokha", HASH, NOW_UTC.minusDays(1));
         account.setEnabled(enabled);
         ReflectionTestUtils.setField(account, "id", ACCOUNT_ID);
         ReflectionTestUtils.setField(account, "lockedUntil", lockedUntil);
@@ -130,7 +133,7 @@ class AuthServiceImplTest {
         assertThat(issued.session().business().nameEn()).isEqualTo("Coffee Hub");
         assertThat(issued.session().branches()).containsExactly(RIVERSIDE);
         assertThat(issued.session().currentBranch()).isEqualTo(RIVERSIDE);
-        verify(accounts).recordSuccessfulLogin(ACCOUNT_ID, NOW);
+        verify(accounts).recordSuccessfulLogin(ACCOUNT_ID, NOW_UTC);
         verify(tokens).issue(ACCOUNT_ID, EMPLOYEE_ID, "CASHIER", 7L, NOW, NOW.plus(Duration.ofHours(12)));
     }
 
@@ -197,13 +200,13 @@ class AuthServiceImplTest {
     @Test
     void wrongPasswordIsCountedButDoesNotLockBeforeTheFifthFailure() {
         account(RoleConstant.MANAGER, true, true, null);
-        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(1);
+        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW_UTC)).thenReturn(1);
         when(accounts.findFailedAttempts(ACCOUNT_ID)).thenReturn(4);
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("wrong")))
                 .isInstanceOf(InvalidCredentialsException.class);
 
-        verify(accounts).incrementFailedAttempts(ACCOUNT_ID, NOW);
+        verify(accounts).incrementFailedAttempts(ACCOUNT_ID, NOW_UTC);
         verify(accounts, never()).lock(anyLong(), any(), any());
         verify(accounts, never()).recordSuccessfulLogin(anyLong(), any());
     }
@@ -211,19 +214,19 @@ class AuthServiceImplTest {
     @Test
     void theFifthWrongPasswordLocksTheAccountForFifteenMinutes() {
         account(RoleConstant.MANAGER, true, true, null);
-        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(1);
+        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW_UTC)).thenReturn(1);
         when(accounts.findFailedAttempts(ACCOUNT_ID)).thenReturn(5);
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("wrong")))
                 .isInstanceOf(InvalidCredentialsException.class);
 
-        verify(accounts).lock(ACCOUNT_ID, NOW.plus(Duration.ofMinutes(15)), NOW);
+        verify(accounts).lock(ACCOUNT_ID, NOW_UTC.plus(Duration.ofMinutes(15)), NOW_UTC);
     }
 
     @Test
     void aConcurrentLockMeansNothingIsCountedOrExtended() {
         account(RoleConstant.MANAGER, true, true, null);
-        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(0);
+        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW_UTC)).thenReturn(0);
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("wrong")))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -233,7 +236,7 @@ class AuthServiceImplTest {
 
     @Test
     void wrongPasswordWhileLockedGivesTheGenericErrorAndNeitherCountsNorExtends() {
-        account(RoleConstant.MANAGER, true, true, NOW.plusSeconds(60));
+        account(RoleConstant.MANAGER, true, true, NOW_UTC.plusSeconds(60));
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("wrong")))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -244,12 +247,12 @@ class AuthServiceImplTest {
 
     @Test
     void rightPasswordWhileLockedIsRefusedWithTheLockEndAndNothingIsReset() {
-        Instant lockedUntil = NOW.plusSeconds(1);
+        LocalDateTime lockedUntil = NOW_UTC.plusSeconds(1);
         account(RoleConstant.MANAGER, true, true, lockedUntil);
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("right")))
                 .isInstanceOfSatisfying(AccountLockedException.class,
-                        ex -> assertThat(ex.getLockedUntil()).isEqualTo(lockedUntil));
+                        ex -> assertThat(ex.getLockedUntil()).isEqualTo(NOW.plusSeconds(1)));
 
         verify(accounts, never()).recordSuccessfulLogin(anyLong(), any());
         verify(tokens, never()).issue(anyLong(), anyLong(), any(), any(), any(), any());
@@ -257,19 +260,18 @@ class AuthServiceImplTest {
 
     @Test
     void theLockEndsExactlyAtLockedUntil() {
-        Instant lockedUntil = NOW;
-        account(RoleConstant.MANAGER, true, true, lockedUntil);
+        account(RoleConstant.MANAGER, true, true, NOW_UTC);
         when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of());
 
-        IssuedSession issued = serviceAt(lockedUntil).login(login("right")); // now == locked_until: unlocked
+        IssuedSession issued = serviceAt(NOW).login(login("right")); // now == locked_until: unlocked
 
         assertThat(issued.token()).isEqualTo("signed-token");
-        verify(accounts).recordSuccessfulLogin(ACCOUNT_ID, lockedUntil);
+        verify(accounts).recordSuccessfulLogin(ACCOUNT_ID, NOW_UTC);
     }
 
     @Test
     void oneSecondBeforeLockedUntilTheAccountIsStillLocked() {
-        account(RoleConstant.MANAGER, true, true, NOW);
+        account(RoleConstant.MANAGER, true, true, NOW_UTC);
 
         assertThatThrownBy(() -> serviceAt(NOW.minusSeconds(1)).login(login("right")))
                 .isInstanceOf(AccountLockedException.class);
@@ -295,7 +297,7 @@ class AuthServiceImplTest {
 
     @Test
     void lockTakesPrecedenceOverDisabledWhenThePasswordIsRight() {
-        account(RoleConstant.MANAGER, false, true, NOW.plusSeconds(30));
+        account(RoleConstant.MANAGER, false, true, NOW_UTC.plusSeconds(30));
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("right")))
                 .isInstanceOf(AccountLockedException.class);
@@ -304,13 +306,13 @@ class AuthServiceImplTest {
     @Test
     void wrongPasswordOnADisabledAccountIsGenericAndStillCounted() {
         account(RoleConstant.MANAGER, false, false, null);
-        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW)).thenReturn(1);
+        when(accounts.incrementFailedAttempts(ACCOUNT_ID, NOW_UTC)).thenReturn(1);
         when(accounts.findFailedAttempts(ACCOUNT_ID)).thenReturn(1);
 
         assertThatThrownBy(() -> serviceAt(NOW).login(login("wrong")))
                 .isInstanceOf(InvalidCredentialsException.class);
 
-        verify(accounts).incrementFailedAttempts(ACCOUNT_ID, NOW);
+        verify(accounts).incrementFailedAttempts(ACCOUNT_ID, NOW_UTC);
     }
 
     // --- /me and branch switching -----------------------------------------------------------------

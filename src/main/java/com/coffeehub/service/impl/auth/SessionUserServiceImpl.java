@@ -5,6 +5,7 @@ import com.coffeehub.model.UserAccount;
 import com.coffeehub.repository.UserAccountRepository;
 import com.coffeehub.security.AuthenticatedUser;
 import com.coffeehub.service.SessionUserService;
+import com.coffeehub.util.DateUtils;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
@@ -32,6 +33,7 @@ public class SessionUserServiceImpl implements SessionUserService {
 
     /** iat has second precision, so compare at that precision to avoid rejecting a token issued in the same second. */
     private static boolean issuedBeforePasswordChange(Instant issuedAt, UserAccount account) {
-        return issuedAt.isBefore(account.getPasswordChangedAt().truncatedTo(ChronoUnit.SECONDS));
+        Instant passwordChangedAt = DateUtils.toUtcInstant(account.getPasswordChangedAt());
+        return issuedAt.isBefore(passwordChangedAt.truncatedTo(ChronoUnit.SECONDS));
     }
 }

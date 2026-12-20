@@ -128,6 +128,11 @@ public final class SecurityUtils {
         return currentUser().map(AuthenticatedUser::employeeId);
     }
 
+    /** The signed-in user's login name; stored in the created_by / updated_by columns. */
+    public static Optional<String> currentUsername() {
+        return currentUser().map(user -> user.employee().username());
+    }
+
     /** The branch chosen in the session, or empty when none is chosen or nobody is signed in. */
     public static Optional<Long> currentBranchId() {
         return currentUser().map(AuthenticatedUser::branchId);

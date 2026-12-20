@@ -6,7 +6,6 @@ import com.coffeehub.repository.BranchRepository;
 import com.coffeehub.repository.BusinessSettingsRepository;
 import com.coffeehub.repository.EmployeeBranchRepository;
 import com.coffeehub.repository.EmployeeRepository;
-import com.coffeehub.repository.InvitationRepository;
 import com.coffeehub.repository.PermissionRepository;
 import com.coffeehub.repository.RolePermissionRepository;
 import com.coffeehub.repository.RoleRepository;
@@ -20,7 +19,7 @@ import org.springframework.security.web.SecurityFilterChain;
 /**
  * Boots the whole application without a database: Hibernate builds its metamodel and Spring Data parses every
  * {@code @Query} (so a bad JPQL string or entity mapping fails here), Flyway is off and no connection is opened.
- * It does not prove the mapping matches the real schema; that needs PostgreSQL ({@code ddl-auto=validate}).
+ * It does not prove the mapping matches the real schema; that needs a real PostgreSQL run (Hibernate creates the tables with {@code ddl-auto=update}).
  */
 @SpringBootTest(properties = {
         "spring.flyway.enabled=false",
@@ -43,15 +42,13 @@ class ApplicationWiringTest {
     @Autowired
     private EmployeeRepository employeeRepository;
     @Autowired
-    private EmployeeBranchRepository employeeBranchRepository;
-    @Autowired
     private BusinessSettingsRepository businessSettingsRepository;
     @Autowired
     private PermissionRepository permissionRepository;
     @Autowired
-    private RolePermissionRepository rolePermissionRepository;
+    private EmployeeBranchRepository employeeBranchRepository;
     @Autowired
-    private InvitationRepository invitationRepository;
+    private RolePermissionRepository rolePermissionRepository;
     @Autowired
     private SecurityFilterChain securityFilterChain;
 
@@ -62,11 +59,10 @@ class ApplicationWiringTest {
         assertThat(branchRepository).isNotNull();
         assertThat(roleRepository).isNotNull();
         assertThat(employeeRepository).isNotNull();
-        assertThat(employeeBranchRepository).isNotNull();
         assertThat(businessSettingsRepository).isNotNull();
         assertThat(permissionRepository).isNotNull();
+        assertThat(employeeBranchRepository).isNotNull();
         assertThat(rolePermissionRepository).isNotNull();
-        assertThat(invitationRepository).isNotNull();
         assertThat(securityFilterChain).isNotNull();
     }
 }
