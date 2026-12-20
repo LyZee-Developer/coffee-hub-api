@@ -39,9 +39,10 @@ class HealthControllerTest {
 
         mockMvc.perform(get("/api/v1/health"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"))
-                .andExpect(jsonPath("$.database").value("UP"))
-                .andExpect(jsonPath("$.timestamp").value("2026-12-12T08:30:00Z"));
+                .andExpect(jsonPath("$.status").value("success"))
+                .andExpect(jsonPath("$.data.status").value("UP"))
+                .andExpect(jsonPath("$.data.database").value("UP"))
+                .andExpect(jsonPath("$.data.timestamp").value("2026-12-12T08:30:00Z"));
     }
 
     @Test
@@ -50,8 +51,10 @@ class HealthControllerTest {
 
         mockMvc.perform(get("/api/v1/health"))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.status").value("DOWN"))
-                .andExpect(jsonPath("$.database").value("DOWN"));
+                .andExpect(jsonPath("$.status").value("error"))
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+                .andExpect(jsonPath("$.data.status").value("DOWN"))
+                .andExpect(jsonPath("$.data.database").value("DOWN"));
     }
 
     @Test

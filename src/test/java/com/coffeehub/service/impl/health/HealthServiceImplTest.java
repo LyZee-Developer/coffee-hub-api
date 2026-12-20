@@ -26,7 +26,7 @@ class HealthServiceImplTest {
     void reportsUpWhenDatabaseAnswers() {
         when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class))).thenReturn(1);
 
-        assertThat(service.check()).isEqualTo(new HealthResponse(ComponentStatus.UP, ComponentStatus.UP, NOW));
+        assertThat(service.check()).usingRecursiveComparison().isEqualTo(new HealthResponse(ComponentStatus.UP, ComponentStatus.UP, NOW));
     }
 
     @Test
@@ -34,6 +34,6 @@ class HealthServiceImplTest {
         when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class)))
                 .thenThrow(new DataAccessResourceFailureException("connection refused"));
 
-        assertThat(service.check()).isEqualTo(new HealthResponse(ComponentStatus.DOWN, ComponentStatus.DOWN, NOW));
+        assertThat(service.check()).usingRecursiveComparison().isEqualTo(new HealthResponse(ComponentStatus.DOWN, ComponentStatus.DOWN, NOW));
     }
 }

@@ -11,11 +11,14 @@ import org.springframework.data.repository.query.Param;
 
 public interface BranchRepository extends JpaRepository<Branch, Long>, JpaSpecificationExecutor<Branch> {
 
-    /** lower() on both sides so the query can use the unique index uk_branches_code_lower. */
     @Query("select b from Branch b where lower(b.code) = lower(:code)")
     Optional<Branch> findByCodeIgnoringCase(@Param("code") String code);
 
-    /** OWNER: every active branch, sorted by code. */
+    @Query("select b from Branch b where lower(b.name) = lower(:name)")
+    Optional<Branch> findByNameIgnoringCase(@Param("name") String name);
+
+    long countByActiveTrue();
+
     @Query("""
             select new com.coffeehub.dto.BranchSummary(b.id, b.code, b.name, b.nameEn)
             from Branch b
@@ -24,7 +27,6 @@ public interface BranchRepository extends JpaRepository<Branch, Long>, JpaSpecif
             """)
     List<BranchSummary> findAllActive();
 
-    /** Everyone else: active branches with an active employee_branches row for this employee, sorted by code. */
     @Query("""
             select new com.coffeehub.dto.BranchSummary(b.id, b.code, b.name, b.nameEn)
             from EmployeeBranch eb join eb.branch b

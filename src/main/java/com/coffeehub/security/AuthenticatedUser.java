@@ -18,12 +18,12 @@ public record AuthenticatedUser(
         Instant tokenExpiresAt) {
 
     public long employeeId() {
-        return employee.id();
+        return employee.getId();
     }
 
     /** The {@code roles.code} of the employee, e.g. "OWNER". */
     public String roleCode() {
-        return employee.role().code();
+        return employee.getRole().getCode();
     }
 
     @Override

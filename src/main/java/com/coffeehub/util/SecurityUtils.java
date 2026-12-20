@@ -130,7 +130,7 @@ public final class SecurityUtils {
 
     /** The signed-in user's login name; stored in the created_by / updated_by columns. */
     public static Optional<String> currentUsername() {
-        return currentUser().map(user -> user.employee().username());
+        return currentUser().map(user -> user.employee().getUsername());
     }
 
     /** The branch chosen in the session, or empty when none is chosen or nobody is signed in. */

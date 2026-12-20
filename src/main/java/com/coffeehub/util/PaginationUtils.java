@@ -142,8 +142,8 @@ public final class PaginationUtils {
 
     /** The same page with each row converted, e.g. rows to response records. */
     public static <A, B> PageResponse<B> map(PageResponse<A> page, Function<A, B> mapper) {
-        return new PageResponse<>(CollectionUtils.map(page.content(), mapper), page.page(), page.size(),
-                page.totalElements(), page.totalPages());
+        return new PageResponse<>(CollectionUtils.map(page.getContent(), mapper), page.getPage(), page.getSize(),
+                page.getTotalElements(), page.getTotalPages());
     }
 
     /** A Spring Data page request without sorting, for repository methods that take a {@code Pageable}. */

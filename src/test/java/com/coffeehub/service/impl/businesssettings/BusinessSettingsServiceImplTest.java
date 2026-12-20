@@ -76,10 +76,10 @@ class BusinessSettingsServiceImplTest {
 
         BusinessSettingsResponse response = service.get();
 
-        assertThat(response.name()).isEqualTo("ហាងកាហ្វេ");
-        assertThat(response.baseCurrency()).isEqualTo("USD");
-        assertThat(response.createdBy()).isNull();
-        assertThat(response.updatedBy()).isNull();
+        assertThat(response.getName()).isEqualTo("ហាងកាហ្វេ");
+        assertThat(response.getBaseCurrency()).isEqualTo("USD");
+        assertThat(response.getCreatedBy()).isNull();
+        assertThat(response.getUpdatedBy()).isNull();
     }
 
     @Test
@@ -93,10 +93,10 @@ class BusinessSettingsServiceImplTest {
 
         BusinessSettingsResponse response = service.get();
 
-        assertThat(response.createdAt()).hasToString("2026-12-20T10:20:24Z");
-        assertThat(response.updatedAt()).hasToString("2026-12-21T08:00:00Z");
-        assertThat(response.createdBy()).isEqualTo("sokha");
-        assertThat(response.updatedBy()).isEqualTo("dara");
+        assertThat(response.getCreatedAt()).hasToString("2026-12-20T10:20:24Z");
+        assertThat(response.getUpdatedAt()).hasToString("2026-12-21T08:00:00Z");
+        assertThat(response.getCreatedBy()).isEqualTo("sokha");
+        assertThat(response.getUpdatedBy()).isEqualTo("dara");
     }
 
     // --- save -----------------------------------------------------------------------------------
@@ -131,21 +131,21 @@ class BusinessSettingsServiceImplTest {
 
         BusinessSettingsResponse response = service.save(request());
 
-        assertThat(response.name()).isEqualTo("ហាងកាហ្វេ");
-        assertThat(response.nameEn()).isEqualTo("Coffee Hub");
-        assertThat(response.legalName()).isNull(); // "  " was trimmed to null by the request setter
-        assertThat(response.taxNumber()).isNull();
-        assertThat(response.phone()).isEqualTo("012 345 678");
-        assertThat(response.address()).isNull();
-        assertThat(response.logoUrl()).isEqualTo("https://example.com/logo.png");
-        assertThat(response.baseCurrency()).isEqualTo("KHR");
-        assertThat(response.taxMode()).isEqualTo(TaxMode.INCLUSIVE);
-        assertThat(response.defaultTaxRate()).isEqualByComparingTo("7.50");
-        assertThat(response.defaultTaxRate().scale()).isEqualTo(2);
-        assertThat(response.khrRounding()).isEqualTo(500);
-        assertThat(response.defaultLanguage()).isEqualTo("en");
-        assertThat(response.receiptHeader()).isEqualTo("Welcome");
-        assertThat(response.receiptFooter()).isEqualTo("Thank you");
+        assertThat(response.getName()).isEqualTo("ហាងកាហ្វេ");
+        assertThat(response.getNameEn()).isEqualTo("Coffee Hub");
+        assertThat(response.getLegalName()).isNull(); // "  " was trimmed to null by the request setter
+        assertThat(response.getTaxNumber()).isNull();
+        assertThat(response.getPhone()).isEqualTo("012 345 678");
+        assertThat(response.getAddress()).isNull();
+        assertThat(response.getLogoUrl()).isEqualTo("https://example.com/logo.png");
+        assertThat(response.getBaseCurrency()).isEqualTo("KHR");
+        assertThat(response.getTaxMode()).isEqualTo(TaxMode.INCLUSIVE);
+        assertThat(response.getDefaultTaxRate()).isEqualByComparingTo("7.50");
+        assertThat(response.getDefaultTaxRate().scale()).isEqualTo(2);
+        assertThat(response.getKhrRounding()).isEqualTo(500);
+        assertThat(response.getDefaultLanguage()).isEqualTo("en");
+        assertThat(response.getReceiptHeader()).isEqualTo("Welcome");
+        assertThat(response.getReceiptFooter()).isEqualTo("Thank you");
     }
 
     // --- exists ---------------------------------------------------------------------------------

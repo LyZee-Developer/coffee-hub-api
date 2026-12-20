@@ -13,8 +13,12 @@ public interface ErrorCode {
     String BRANCH_NOT_ALLOWED = "BRANCH_NOT_ALLOWED";
     String NOT_FOUND = "NOT_FOUND";
     String INTERNAL_ERROR = "INTERNAL_ERROR";
+    String SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE";
 
-    /** Not listed in the contract: Spring MVC rejects the request before any controller runs. */
+    String BRANCH_CODE_TAKEN = "BRANCH_CODE_TAKEN";
+    String BRANCH_NAME_TAKEN = "BRANCH_NAME_TAKEN";
+    String LAST_ACTIVE_BRANCH = "LAST_ACTIVE_BRANCH";
+
     String METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED";
     String UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE";
     String NOT_ACCEPTABLE = "NOT_ACCEPTABLE";

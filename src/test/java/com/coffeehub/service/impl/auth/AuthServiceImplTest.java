@@ -123,16 +123,16 @@ class AuthServiceImplTest {
 
         assertThat(issued.token()).isEqualTo("signed-token");
         assertThat(issued.expiresAt()).isEqualTo(NOW.plus(Duration.ofHours(12)));
-        assertThat(issued.session().employee().id()).isEqualTo(EMPLOYEE_ID);
-        assertThat(issued.session().employee().employeeCode()).isEqualTo("EMP012");
-        assertThat(issued.session().employee().fullName()).isEqualTo("សុខា");
-        assertThat(issued.session().employee().fullNameEn()).isEqualTo("Sokha");
-        assertThat(issued.session().employee().username()).isEqualTo("sokha");
-        assertThat(issued.session().employee().role().code()).isEqualTo(RoleConstant.CASHIER);
-        assertThat(issued.session().business().name()).isEqualTo("ហាងកាហ្វេ");
-        assertThat(issued.session().business().nameEn()).isEqualTo("Coffee Hub");
-        assertThat(issued.session().branches()).containsExactly(RIVERSIDE);
-        assertThat(issued.session().currentBranch()).isEqualTo(RIVERSIDE);
+        assertThat(issued.session().getEmployee().getId()).isEqualTo(EMPLOYEE_ID);
+        assertThat(issued.session().getEmployee().getEmployeeCode()).isEqualTo("EMP012");
+        assertThat(issued.session().getEmployee().getFullName()).isEqualTo("សុខា");
+        assertThat(issued.session().getEmployee().getFullNameEn()).isEqualTo("Sokha");
+        assertThat(issued.session().getEmployee().getUsername()).isEqualTo("sokha");
+        assertThat(issued.session().getEmployee().getRole().getCode()).isEqualTo(RoleConstant.CASHIER);
+        assertThat(issued.session().getBusiness().getName()).isEqualTo("ហាងកាហ្វេ");
+        assertThat(issued.session().getBusiness().getNameEn()).isEqualTo("Coffee Hub");
+        assertThat(issued.session().getBranches()).containsExactly(RIVERSIDE);
+        assertThat(issued.session().getCurrentBranch()).isEqualTo(RIVERSIDE);
         verify(accounts).recordSuccessfulLogin(ACCOUNT_ID, NOW_UTC);
         verify(tokens).issue(ACCOUNT_ID, EMPLOYEE_ID, "CASHIER", 7L, NOW, NOW.plus(Duration.ofHours(12)));
     }
@@ -145,8 +145,8 @@ class AuthServiceImplTest {
 
         IssuedSession issued = serviceAt(NOW).login(login("right"));
 
-        assertThat(issued.session().branches()).hasSize(2);
-        assertThat(issued.session().currentBranch()).isNull();
+        assertThat(issued.session().getBranches()).hasSize(2);
+        assertThat(issued.session().getCurrentBranch()).isNull();
         verify(tokens).issue(eq(ACCOUNT_ID), eq(EMPLOYEE_ID), eq("MANAGER"), isNull(), eq(NOW), any());
     }
 
@@ -157,8 +157,8 @@ class AuthServiceImplTest {
 
         IssuedSession issued = serviceAt(NOW).login(login("right"));
 
-        assertThat(issued.session().branches()).isEmpty();
-        assertThat(issued.session().currentBranch()).isNull();
+        assertThat(issued.session().getBranches()).isEmpty();
+        assertThat(issued.session().getCurrentBranch()).isNull();
     }
 
     @Test
@@ -169,7 +169,7 @@ class AuthServiceImplTest {
 
         IssuedSession issued = serviceAt(NOW).login(login("right"));
 
-        assertThat(issued.session().branches()).hasSize(2);
+        assertThat(issued.session().getBranches()).hasSize(2);
         verify(branches, never()).findActiveAssignedTo(anyLong());
     }
 
@@ -330,9 +330,9 @@ class AuthServiceImplTest {
 
         var session = serviceAt(NOW).currentSession(user(RoleConstant.MANAGER, 8L));
 
-        assertThat(session.currentBranch()).isEqualTo(TOUL_KORK);
-        assertThat(session.employee().username()).isEqualTo("sokha");
-        assertThat(session.business().name()).isEqualTo("ហាងកាហ្វេ");
+        assertThat(session.getCurrentBranch()).isEqualTo(TOUL_KORK);
+        assertThat(session.getEmployee().getUsername()).isEqualTo("sokha");
+        assertThat(session.getBusiness().getName()).isEqualTo("ហាងកាហ្វេ");
     }
 
     @Test
@@ -341,15 +341,15 @@ class AuthServiceImplTest {
 
         var session = serviceAt(NOW).currentSession(user(RoleConstant.MANAGER, 8L));
 
-        assertThat(session.currentBranch()).isNull();
-        assertThat(session.branches()).hasSize(1);
+        assertThat(session.getCurrentBranch()).isNull();
+        assertThat(session.getBranches()).hasSize(1);
     }
 
     @Test
     void currentSessionWithoutABranchClaimHasNoCurrentBranch() {
         when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of(RIVERSIDE));
 
-        assertThat(serviceAt(NOW).currentSession(user(RoleConstant.MANAGER, null)).currentBranch()).isNull();
+        assertThat(serviceAt(NOW).currentSession(user(RoleConstant.MANAGER, null)).getCurrentBranch()).isNull();
     }
 
     @Test
@@ -360,7 +360,7 @@ class AuthServiceImplTest {
 
         IssuedSession issued = serviceAt(NOW).switchBranch(user, 8L);
 
-        assertThat(issued.session().currentBranch()).isEqualTo(TOUL_KORK);
+        assertThat(issued.session().getCurrentBranch()).isEqualTo(TOUL_KORK);
         assertThat(issued.expiresAt()).isEqualTo(user.tokenExpiresAt());
         verify(tokens).issue(ACCOUNT_ID, EMPLOYEE_ID, "MANAGER", 8L, NOW, user.tokenExpiresAt());
     }
@@ -380,7 +380,7 @@ class AuthServiceImplTest {
         when(branches.findAllActive()).thenReturn(List.of(new BranchSummary(1L, "DT-01", "ផ្សារថ្មី", "Downtown")));
 
         IssuedSession ok = serviceAt(NOW).switchBranch(user(RoleConstant.OWNER, null), 1L);
-        assertThat(ok.session().currentBranch().id()).isEqualTo(1L);
+        assertThat(ok.session().getCurrentBranch().getId()).isEqualTo(1L);
 
         // an unknown or inactive branch is not in the owner's list: same refusal as any other
         assertThatThrownBy(() -> serviceAt(NOW).switchBranch(user(RoleConstant.OWNER, null), 500L))

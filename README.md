@@ -35,11 +35,11 @@ src/main/java/com/coffeehub/
 ├── config/                  # Spring config: Clock, SecurityConfig (moves to security/ in Feature 1), Jackson, web MVC
 ├── constant/                # ApiUrlConstant (all API paths + public URL lists), per-feature constants
 ├── controller/              # @RestController per feature: HealthController, MenuItemController, ...
-├── dto/                     # response records: HealthResponse, MenuItemResponse, PageResponse<T>
-├── vo/                      # request records with Bean Validation, one sub-package per feature
+├── dto/                     # response classes (Lombok): HealthResponse, MenuItemResponse, PageResponse<T>
+├── vo/                      # request classes with Bean Validation, one sub-package per feature
 │   └── menuitem/            #   e.g. MenuItemRequest
 ├── enumeration/             # shared enums: ComponentStatus, OrderStatus, ...
-├── exception/               # GlobalExceptionHandler (RFC 7807 ProblemDetail) + business exceptions
+├── exception/               # GlobalExceptionHandler (error form of ApiResponse) + business exceptions
 ├── model/                   # JPA entities; sub-package per aggregate when it has several (model/order/)
 ├── repository/              # Spring Data JPA interfaces; sub-packages mirror model/
 ├── security/                # Feature 1: JWT, httpOnly auth cookie, auth filter, current user, Google sign-in
@@ -63,8 +63,8 @@ with `vo/menuitem/MenuItemRequest`, `dto/MenuItemResponse`, `specification/MenuI
 
 Rules (kept from the approved conventions in `CLAUDE.md`):
 - Calls go one way: `controller → service → repository`. Controllers never touch repositories or entities.
-- DTOs and request objects are Java `record`s written to match `api-contract.md`; a DTO never extends an entity.
-- Errors go through the one `GlobalExceptionHandler` as `ProblemDetail`; no custom response wrapper.
+- DTOs (`dto`) and request objects (`vo`) are Lombok classes written to match `api-contract.md`; a DTO never extends an entity.
+- Every response is `ApiResponse<T>` (`{ status, message, timestamp, data }`); errors go through the one `GlobalExceptionHandler` in the same shape.
 - API paths are `/api/v1/<plural>` and are declared in `ApiUrlConstant`.
 - Lombok (approved 2026-12-13) keeps classes short: entities use `@Getter` `@Setter` `@NoArgsConstructor` (no setters on `id`/audit fields; never `@Data`, `@ToString` or `@EqualsAndHashCode` on entities); Spring beans use `@RequiredArgsConstructor`; logging uses `@Slf4j`. DTOs and requests stay records. Settings in `lombok.config`.
 - No shared base-service library unless approved first.

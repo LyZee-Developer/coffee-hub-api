@@ -1,6 +1,7 @@
 package com.coffeehub.exception;
 
-import java.util.Map;
+import com.coffeehub.dto.ApiResponse.FieldErrorItem;
+import java.util.List;
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
@@ -17,8 +18,13 @@ public abstract class ApiException extends RuntimeException {
         this.code = code;
     }
 
-    /** Extra members for the problem body (for example {@code lockedUntil}). */
-    public Map<String, Object> getProperties() {
-        return Map.of();
+    /** The fields to mark in the form ({@code errors} of the response); empty when the error is not about a field. */
+    public List<FieldErrorItem> getFieldErrors() {
+        return List.of();
+    }
+
+    /** Extra facts for the client ({@code data} of the error response), e.g. {@code lockedUntil}; null when none. */
+    public Object getData() {
+        return null;
     }
 }

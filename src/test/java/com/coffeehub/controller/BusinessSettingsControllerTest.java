@@ -115,18 +115,18 @@ class BusinessSettingsControllerTest {
 
         mockMvc.perform(get(URL).cookie(session(RoleConstant.CASHIER)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("ហាងកាហ្វេ"))
-                .andExpect(jsonPath("$.nameEn").value("Coffee Hub"))
-                .andExpect(jsonPath("$.legalName").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.baseCurrency").value("USD"))
-                .andExpect(jsonPath("$.taxMode").value("EXCLUSIVE"))
-                .andExpect(jsonPath("$.defaultTaxRate").value(10.00))
-                .andExpect(jsonPath("$.khrRounding").value(100))
-                .andExpect(jsonPath("$.defaultLanguage").value("km"))
-                .andExpect(jsonPath("$.createdAt").value("2026-12-20T10:20:24Z"))
-                .andExpect(jsonPath("$.createdBy").value("sokha"))
-                .andExpect(jsonPath("$.updatedAt").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.updatedBy").value(org.hamcrest.Matchers.nullValue()));
+                .andExpect(jsonPath("$.data.name").value("ហាងកាហ្វេ"))
+                .andExpect(jsonPath("$.data.nameEn").value("Coffee Hub"))
+                .andExpect(jsonPath("$.data.legalName").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.baseCurrency").value("USD"))
+                .andExpect(jsonPath("$.data.taxMode").value("EXCLUSIVE"))
+                .andExpect(jsonPath("$.data.defaultTaxRate").value(10.00))
+                .andExpect(jsonPath("$.data.khrRounding").value(100))
+                .andExpect(jsonPath("$.data.defaultLanguage").value("km"))
+                .andExpect(jsonPath("$.data.createdAt").value("2026-12-20T10:20:24Z"))
+                .andExpect(jsonPath("$.data.createdBy").value("sokha"))
+                .andExpect(jsonPath("$.data.updatedAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.updatedBy").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test
@@ -154,7 +154,7 @@ class BusinessSettingsControllerTest {
 
         putAsOwner(bodyWith(null, null))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.name").value("ហាងកាហ្វេ"));
+                .andExpect(jsonPath("$.data.name").value("ហាងកាហ្វេ"));
     }
 
     @Test
@@ -164,7 +164,7 @@ class BusinessSettingsControllerTest {
 
         putAsOwner(bodyWith(null, null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.baseCurrency").value("USD"));
+                .andExpect(jsonPath("$.data.baseCurrency").value("USD"));
     }
 
     @Test
@@ -229,7 +229,7 @@ class BusinessSettingsControllerTest {
     void put_invalidField_returns400WithThatFieldInErrors(String field, String rawJsonValue) throws Exception {
         putAsOwner(bodyWith(field, rawJsonValue))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.errors[?(@.field=='" + field + "')]").isNotEmpty());
 

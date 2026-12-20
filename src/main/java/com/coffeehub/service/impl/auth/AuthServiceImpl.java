@@ -99,12 +99,12 @@ public class AuthServiceImpl implements AuthService {
         userAccountRepository.recordSuccessfulLogin(account.getId(), nowUtc);
 
         EmployeeSummary employeeSummary = EmployeeSummary.from(account);
-        List<BranchSummary> branches = allowedBranches(employee.getId(), employeeSummary.role().code());
+        List<BranchSummary> branches = allowedBranches(employee.getId(), employeeSummary.getRole().getCode());
         // One branch only: choose it for the employee. More than one: the employee picks (contract 3).
         BranchSummary currentBranch = branches.size() == 1 ? branches.get(0) : null;
         Instant expiresAt = now.plus(properties.sessionDuration());
-        String token = tokenService.issue(account.getId(), employee.getId(), employeeSummary.role().code(),
-                currentBranch == null ? null : currentBranch.id(), now, expiresAt);
+        String token = tokenService.issue(account.getId(), employee.getId(), employeeSummary.getRole().getCode(),
+                currentBranch == null ? null : currentBranch.getId(), now, expiresAt);
         SessionResponse session = new SessionResponse(employeeSummary, loadBusiness(), branches, currentBranch);
         return new IssuedSession(session, token, expiresAt);
     }
@@ -125,7 +125,7 @@ public class AuthServiceImpl implements AuthService {
         }
         Instant now = Instant.now(clock);
         // Same exp as the current token: switching branches never extends the session.
-        String token = tokenService.issue(user.accountId(), user.employeeId(), user.roleCode(), chosen.id(), now,
+        String token = tokenService.issue(user.accountId(), user.employeeId(), user.roleCode(), chosen.getId(), now,
                 user.tokenExpiresAt());
         SessionResponse session = new SessionResponse(user.employee(), loadBusiness(), branches, chosen);
         return new IssuedSession(session, token, user.tokenExpiresAt());
@@ -146,7 +146,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private static BranchSummary findBranch(List<BranchSummary> branches, Long branchId) {
-        return branches.stream().filter(branch -> branch.id().equals(branchId)).findFirst().orElse(null);
+        return branches.stream().filter(branch -> branch.getId().equals(branchId)).findFirst().orElse(null);
     }
 
     /**

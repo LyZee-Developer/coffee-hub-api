@@ -18,7 +18,7 @@ public class AccountLockedException extends ApiException {
     }
 
     @Override
-    public Map<String, Object> getProperties() {
+    public Object getData() {
         return Map.of("lockedUntil", lockedUntil.toString());
     }
 }

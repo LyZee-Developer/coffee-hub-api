@@ -57,9 +57,9 @@ class SessionUserServiceImplTest {
         assertThat(user).hasValueSatisfying(u -> {
             assertThat(u.accountId()).isEqualTo(5L);
             assertThat(u.employeeId()).isEqualTo(12L);
-            assertThat(u.employee().employeeCode()).isEqualTo("EMP012");
-            assertThat(u.employee().username()).isEqualTo("sokha");
-            assertThat(u.employee().role().code()).isEqualTo(RoleConstant.MANAGER);
+            assertThat(u.employee().getEmployeeCode()).isEqualTo("EMP012");
+            assertThat(u.employee().getUsername()).isEqualTo("sokha");
+            assertThat(u.employee().getRole().getCode()).isEqualTo(RoleConstant.MANAGER);
             assertThat(u.roleCode()).isEqualTo(RoleConstant.MANAGER);
             assertThat(u.branchId()).isEqualTo(7L);
             assertThat(u.tokenExpiresAt()).isEqualTo(EXP);

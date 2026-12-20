@@ -1,6 +1,7 @@
 package com.coffeehub.controller;
 
 import com.coffeehub.constant.ApiUrlConstant;
+import com.coffeehub.dto.ApiResponse;
 import com.coffeehub.dto.BusinessSettingsResponse;
 import com.coffeehub.service.BusinessSettingsService;
 import com.coffeehub.vo.businesssettings.BusinessSettingsRequest;
@@ -18,15 +19,21 @@ public class BusinessSettingsController {
     private final BusinessSettingsService businessSettingsService;
 
     @GetMapping
-    public BusinessSettingsResponse get() {
-        return businessSettingsService.get();
+    public ResponseEntity<ApiResponse<BusinessSettingsResponse>> get() {
+        BusinessSettingsResponse settings = businessSettingsService.get();
+        return ResponseEntity.ok(ApiResponse.success(settings));
     }
 
+    /** Contract 1.2: the first save answers 201, later saves 200. */
     @PutMapping
-    public ResponseEntity<BusinessSettingsResponse> save(@Valid @RequestBody BusinessSettingsRequest request) {
+    public ResponseEntity<ApiResponse<BusinessSettingsResponse>> save(
+            @Valid @RequestBody BusinessSettingsRequest request) {
         boolean firstSave = !businessSettingsService.exists();
         BusinessSettingsResponse saved = businessSettingsService.save(request);
-        HttpStatus status = firstSave ? HttpStatus.CREATED : HttpStatus.OK;
-        return ResponseEntity.status(status).body(saved);
+        if (firstSave) {
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.success(saved));
+        }
+        return ResponseEntity.ok(ApiResponse.success(saved));
     }
 }

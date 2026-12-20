@@ -150,24 +150,24 @@ class AuthControllerTest {
         MvcResult result = mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
                         .content(json("{\"username\":\"sokha\",\"password\":\"pw\"}")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.employee.id").value(12))
-                .andExpect(jsonPath("$.employee.employeeCode").value("EMP012"))
-                .andExpect(jsonPath("$.employee.fullName").value("សុខា"))
-                .andExpect(jsonPath("$.employee.fullNameEn").value("Sokha"))
-                .andExpect(jsonPath("$.employee.username").value("sokha"))
-                .andExpect(jsonPath("$.employee.email").doesNotExist())
-                .andExpect(jsonPath("$.employee.phone").doesNotExist())
-                .andExpect(jsonPath("$.employee.role.id").value(2))
-                .andExpect(jsonPath("$.employee.role.code").value("MANAGER"))
-                .andExpect(jsonPath("$.employee.role.nameEn").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.business.id").doesNotExist())
-                .andExpect(jsonPath("$.business.name").value("ហាងកាហ្វេ"))
-                .andExpect(jsonPath("$.business.nameEn").value("Coffee Hub"))
-                .andExpect(jsonPath("$.branches", hasSize(2)))
-                .andExpect(jsonPath("$.currentBranch").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.passwordChangeRequired").doesNotExist())
-                .andExpect(jsonPath("$.branches[0].nameEn").value("Riverside"))
-                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(jsonPath("$.data.employee.id").value(12))
+                .andExpect(jsonPath("$.data.employee.employeeCode").value("EMP012"))
+                .andExpect(jsonPath("$.data.employee.fullName").value("សុខា"))
+                .andExpect(jsonPath("$.data.employee.fullNameEn").value("Sokha"))
+                .andExpect(jsonPath("$.data.employee.username").value("sokha"))
+                .andExpect(jsonPath("$.data.employee.email").doesNotExist())
+                .andExpect(jsonPath("$.data.employee.phone").doesNotExist())
+                .andExpect(jsonPath("$.data.employee.role.id").value(2))
+                .andExpect(jsonPath("$.data.employee.role.code").value("MANAGER"))
+                .andExpect(jsonPath("$.data.employee.role.nameEn").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.business.id").doesNotExist())
+                .andExpect(jsonPath("$.data.business.name").value("ហាងកាហ្វេ"))
+                .andExpect(jsonPath("$.data.business.nameEn").value("Coffee Hub"))
+                .andExpect(jsonPath("$.data.branches", hasSize(2)))
+                .andExpect(jsonPath("$.data.currentBranch").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.passwordChangeRequired").doesNotExist())
+                .andExpect(jsonPath("$.data.branches[0].nameEn").value("Riverside"))
+                .andExpect(jsonPath("$.data.token").doesNotExist())
                 .andExpect(content().string(not(containsString("signed.jwt.value"))))
                 .andReturn();
 
@@ -211,12 +211,10 @@ class AuthControllerTest {
         mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"a b\",\"password\":\"\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.type").value("about:blank"))
-                .andExpect(jsonPath("$.title").value("Bad Request"))
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.detail").value("Some fields are invalid."))
-                .andExpect(jsonPath("$.instance").value(LOGIN))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value("error"))
+                .andExpect(jsonPath("$.status").value("error"))
+                .andExpect(jsonPath("$.message").value("Some fields are invalid."))
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.errors[?(@.field=='username')].message").value("Username is 3–50 letters, digits, dot, dash or underscore."))
                 .andExpect(jsonPath("$.errors[?(@.field=='password')].message").value("Enter your password."));
@@ -236,9 +234,9 @@ class AuthControllerTest {
     void malformedJsonGives400MalformedRequest() throws Exception {
         mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content("{not json"))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"))
-                .andExpect(jsonPath("$.errors").doesNotExist());
+                .andExpect(jsonPath("$.errors").isEmpty());
     }
 
     @Test
@@ -248,9 +246,9 @@ class AuthControllerTest {
         mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"sokha\",\"password\":\"x\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"))
-                .andExpect(jsonPath("$.lockedUntil").doesNotExist());
+                .andExpect(jsonPath("$.data.lockedUntil").doesNotExist());
     }
 
     @Test
@@ -262,7 +260,7 @@ class AuthControllerTest {
                         .content("{\"username\":\"sokha\",\"password\":\"x\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_LOCKED"))
-                .andExpect(jsonPath("$.lockedUntil").value("2026-12-13T09:15:00Z"));
+                .andExpect(jsonPath("$.data.lockedUntil").value("2026-12-13T09:15:00Z"));
     }
 
     @Test
@@ -291,10 +289,9 @@ class AuthControllerTest {
     void meWithoutACookieIs401AndHandsOutAFirstCsrfToken() throws Exception {
         MvcResult result = mockMvc.perform(get(ME))
                 .andExpect(status().isUnauthorized())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value("error"))
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
-                .andExpect(jsonPath("$.instance").value(ME))
                 .andReturn();
 
         assertThat(cookieHeader(result, "XSRF-TOKEN")).isNotNull().doesNotContain("HttpOnly");
@@ -307,8 +304,8 @@ class AuthControllerTest {
 
         MvcResult result = mockMvc.perform(get(ME).cookie(cookie))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.currentBranch.id").value(7))
-                .andExpect(jsonPath("$.employee.username").value("sokha"))
+                .andExpect(jsonPath("$.data.currentBranch.id").value(7))
+                .andExpect(jsonPath("$.data.employee.username").value("sokha"))
                 .andReturn();
 
         assertThat(cookieHeader(result, "XSRF-TOKEN")).isNotNull();
@@ -408,7 +405,7 @@ class AuthControllerTest {
         mockMvc.perform(put(CURRENT_BRANCH).cookie(cookie).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"branchId\":8}"))
                 .andExpect(status().isForbidden())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
         verify(authService, never()).switchBranch(any(), any());
     }
@@ -434,7 +431,7 @@ class AuthControllerTest {
                         .header("X-XSRF-TOKEN", CSRF)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"branchId\":8}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.currentBranch.id").value(8))
+                .andExpect(jsonPath("$.data.currentBranch.id").value(8))
                 .andReturn();
 
         String sessionCookie = cookieHeader(result, "CH_SESSION");
@@ -488,13 +485,15 @@ class AuthControllerTest {
     }
 
     @Test
-    void logoutClearsBothCookiesAndIs204() throws Exception {
+    void logoutClearsBothCookiesAndIs200() throws Exception {
         Cookie cookie = session(RoleConstant.MANAGER);
 
         MvcResult result = mockMvc.perform(post(LOGOUT).cookie(cookie, new Cookie("XSRF-TOKEN", CSRF))
                         .header("X-XSRF-TOKEN", CSRF))
-                .andExpect(status().isNoContent())
-                .andExpect(content().string(""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("success"))
+                .andExpect(jsonPath("$.message").value("Successfully"))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()))
                 .andReturn();
 
         assertThat(cookieHeader(result, "CH_SESSION")).contains("Max-Age=0", "HttpOnly", "Path=/");
@@ -508,12 +507,12 @@ class AuthControllerTest {
         for (Cookie stale : new Cookie[] {new Cookie("CH_SESSION", expired), new Cookie("CH_SESSION", "garbage")}) {
             MvcResult result = mockMvc.perform(post(LOGOUT).cookie(stale, new Cookie("XSRF-TOKEN", CSRF))
                             .header("X-XSRF-TOKEN", CSRF))
-                    .andExpect(status().isNoContent())
+                    .andExpect(status().isOk())
                     .andReturn();
             assertThat(cookieHeader(result, "CH_SESSION")).contains("Max-Age=0");
         }
         mockMvc.perform(post(LOGOUT).cookie(new Cookie("XSRF-TOKEN", CSRF)).header("X-XSRF-TOKEN", CSRF))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk());
     }
 
     // --- cross-cutting error format and roles ---------------------------------------------------
@@ -524,10 +523,9 @@ class AuthControllerTest {
 
         mockMvc.perform(get("/api/v1/does-not-exist").cookie(cookie))
                 .andExpect(status().isNotFound())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"))
-                .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.instance").value("/api/v1/does-not-exist"));
+                .andExpect(jsonPath("$.status").value("error"));
         mockMvc.perform(get("/api/v1/does-not-exist")).andExpect(status().isUnauthorized());
     }
 
@@ -535,7 +533,7 @@ class AuthControllerTest {
     void aWrongRoleIs403AccessDeniedAndTheRightRoleIs200() throws Exception {
         mockMvc.perform(get("/api/v1/probe/owner").cookie(session(RoleConstant.CASHIER)))
                 .andExpect(status().isForbidden())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
         mockMvc.perform(get("/api/v1/probe/owner").cookie(session(RoleConstant.OWNER)))
                 .andExpect(status().isOk());
@@ -547,7 +545,7 @@ class AuthControllerTest {
 
         mockMvc.perform(get("/api/v1/probe/boom").cookie(cookie))
                 .andExpect(status().isInternalServerError())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
                 .andExpect(content().string(not(containsString("secret internal detail"))))
                 .andExpect(content().string(not(containsString("IllegalStateException"))))

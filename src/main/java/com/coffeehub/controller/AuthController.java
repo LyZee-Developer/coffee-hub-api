@@ -1,6 +1,7 @@
 package com.coffeehub.controller;
 
 import com.coffeehub.constant.ApiUrlConstant;
+import com.coffeehub.dto.ApiResponse;
 import com.coffeehub.dto.SessionResponse;
 import com.coffeehub.security.AuthCookieService;
 import com.coffeehub.security.AuthenticatedUser;
@@ -28,31 +29,31 @@ public class AuthController {
     private final AuthCookieService cookies;
 
     @PostMapping(ApiUrlConstant.AUTH_LOGIN)
-    public ResponseEntity<SessionResponse> login(@Valid @RequestBody LoginRequest request,
+    public ResponseEntity<ApiResponse<SessionResponse>> login(@Valid @RequestBody LoginRequest request,
             HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         IssuedSession issued = authService.login(request);
         cookies.writeNewSession(httpResponse, issued.token());
         cookies.rotateCsrfToken(httpRequest, httpResponse);
-        return ResponseEntity.ok(issued.session());
+        return ResponseEntity.ok(ApiResponse.success(issued.session()));
     }
 
     @GetMapping(ApiUrlConstant.AUTH_ME)
-    public SessionResponse me(@AuthenticationPrincipal AuthenticatedUser user) {
-        return authService.currentSession(user);
+    public ResponseEntity<ApiResponse<SessionResponse>> me(@AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseEntity.ok(ApiResponse.success(authService.currentSession(user)));
     }
 
     @PutMapping(ApiUrlConstant.AUTH_CURRENT_BRANCH)
-    public ResponseEntity<SessionResponse> currentBranch(@AuthenticationPrincipal AuthenticatedUser user,
+    public ResponseEntity<ApiResponse<SessionResponse>> currentBranch(@AuthenticationPrincipal AuthenticatedUser user,
             @Valid @RequestBody CurrentBranchRequest request, HttpServletResponse httpResponse) {
         IssuedSession issued = authService.switchBranch(user, request.branchId());
         cookies.writeSession(httpResponse, issued.token(), issued.expiresAt());
-        return ResponseEntity.ok(issued.session());
+        return ResponseEntity.ok(ApiResponse.success(issued.session()));
     }
 
     @PostMapping(ApiUrlConstant.AUTH_LOGOUT)
-    public ResponseEntity<Void> logout(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+    public ResponseEntity<ApiResponse<Void>> logout(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         cookies.clearSession(httpResponse);
         cookies.clearCsrfToken(httpRequest, httpResponse);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

@@ -2,9 +2,23 @@ package com.coffeehub.dto;
 
 import com.coffeehub.model.Employee;
 import com.coffeehub.model.UserAccount;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
-public record EmployeeSummary(Long id, String employeeCode, String fullName, String fullNameEn, String username,
-                              RoleSummary role) {
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+public class EmployeeSummary {
+
+    private Long id;
+    private String employeeCode;
+    private String fullName;
+    private String fullNameEn;
+    private String username;
+    private RoleSummary role;
 
     /** Reads the employee and role through the account; the repository query fetches both in one go. */
     public static EmployeeSummary from(UserAccount account) {
