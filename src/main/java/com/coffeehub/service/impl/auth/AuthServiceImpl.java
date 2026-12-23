@@ -10,15 +10,11 @@ import com.coffeehub.exception.AccountDisabledException;
 import com.coffeehub.exception.AccountLockedException;
 import com.coffeehub.exception.ApiException;
 import com.coffeehub.exception.InvalidCredentialsException;
-import com.coffeehub.exception.BranchNotAllowedException;
-import com.coffeehub.model.Employee;
 import com.coffeehub.model.UserAccount;
 import com.coffeehub.model.BusinessSettings;
 import com.coffeehub.repository.BranchRepository;
 import com.coffeehub.repository.BusinessSettingsRepository;
 import com.coffeehub.repository.UserAccountRepository;
-import com.coffeehub.security.AuthenticatedUser;
-import com.coffeehub.security.SessionTokenService;
 import com.coffeehub.service.AuthService;
 import com.coffeehub.util.DateUtils;
 import com.coffeehub.vo.auth.LoginRequest;
@@ -44,7 +40,6 @@ public class AuthServiceImpl implements AuthService {
     private final BranchRepository branchRepository;
     private final BusinessSettingsRepository businessSettingsRepository;
     private final PasswordEncoder passwordEncoder;
-    private final SessionTokenService tokenService;
     private final AuthProperties properties;
     private final Clock clock;
 
@@ -52,13 +47,12 @@ public class AuthServiceImpl implements AuthService {
     private final String dummyHash;
 
     public AuthServiceImpl(UserAccountRepository userAccountRepository, BranchRepository branchRepository,
-            BusinessSettingsRepository businessSettingsRepository, PasswordEncoder passwordEncoder, SessionTokenService tokenService, AuthProperties properties,
+            BusinessSettingsRepository businessSettingsRepository, PasswordEncoder passwordEncoder, AuthProperties properties,
             Clock clock) {
         this.userAccountRepository = userAccountRepository;
         this.branchRepository = branchRepository;
         this.businessSettingsRepository = businessSettingsRepository;
         this.passwordEncoder = passwordEncoder;
-        this.tokenService = tokenService;
         this.properties = properties;
         this.clock = clock;
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
@@ -70,65 +64,45 @@ public class AuthServiceImpl implements AuthService {
      */
     @Override
     @Transactional(noRollbackFor = ApiException.class)
-    public IssuedSession login(LoginRequest request) {
-        Instant now = Instant.now(clock);
-        // Entity columns are LocalDateTime in UTC; the JWT and the API keep the Instant.
-        LocalDateTime nowUtc = DateUtils.toUtcLocalDateTime(now);
-        UserAccount account = userAccountRepository.findForLogin(request.username()).orElse(null);
+    public SessionResponse login(LoginRequest request) {
+        LocalDateTime now = DateUtils.toUtcLocalDateTime(Instant.now(clock));
+        UserAccount account = findAccountWithRightPassword(request, now);
+        checkAccountCanSignIn(account, now);
+        userAccountRepository.recordSuccessfulLogin(account.getId(), now);
+        return buildSession(account);
+    }
+
+    private UserAccount findAccountWithRightPassword(LoginRequest request, LocalDateTime now) {
+        UserAccount account = userAccountRepository.findForLogin(request.getUsername()).orElse(null);
         if (account == null) {
-            matches(request.password(), dummyHash);
+            matches(request.getPassword(), dummyHash); // same BCrypt work as a real check
             throw new InvalidCredentialsException();
         }
-
-        boolean passwordMatches = matches(request.password(), account.getPasswordHash());
-        boolean locked = isLocked(account, nowUtc);
-        if (!passwordMatches) {
-            if (!locked) {
-                registerFailedAttempt(account, nowUtc);
+        if (!matches(request.getPassword(), account.getPasswordHash())) {
+            if (!isLocked(account, now)) {
+                registerFailedAttempt(account, now);
             }
             throw new InvalidCredentialsException();
         }
-        if (locked) {
+        return account;
+    }
+
+    /** Right password, but the account is locked, disabled, or the employee no longer works here. */
+    private void checkAccountCanSignIn(UserAccount account, LocalDateTime now) {
+        if (isLocked(account, now)) {
             throw new AccountLockedException(DateUtils.toUtcInstant(account.getLockedUntil()));
         }
-        Employee employee = account.getEmployee();
-        if (!account.isEnabled() || !employee.isActive()) {
+        if (!account.isEnabled() || !account.getEmployee().isActive()) {
             throw new AccountDisabledException();
         }
+    }
 
-        userAccountRepository.recordSuccessfulLogin(account.getId(), nowUtc);
-
-        EmployeeSummary employeeSummary = EmployeeSummary.from(account);
-        List<BranchSummary> branches = allowedBranches(employee.getId(), employeeSummary.getRole().getCode());
-        // One branch only: choose it for the employee. More than one: the employee picks (contract 3).
+    /** Who signed in, the café, and the branches they may use. One branch only: it is chosen for them. */
+    private SessionResponse buildSession(UserAccount account) {
+        EmployeeSummary employee = EmployeeSummary.from(account);
+        List<BranchSummary> branches = allowedBranches(employee.getId(), employee.getRole().getCode());
         BranchSummary currentBranch = branches.size() == 1 ? branches.get(0) : null;
-        Instant expiresAt = now.plus(properties.sessionDuration());
-        String token = tokenService.issue(account.getId(), employee.getId(), employeeSummary.getRole().getCode(),
-                currentBranch == null ? null : currentBranch.getId(), now, expiresAt);
-        SessionResponse session = new SessionResponse(employeeSummary, loadBusiness(), branches, currentBranch);
-        return new IssuedSession(session, token, expiresAt);
-    }
-
-    @Override
-    public SessionResponse currentSession(AuthenticatedUser user) {
-        List<BranchSummary> branches = allowedBranches(user.employeeId(), user.roleCode());
-        BranchSummary currentBranch = user.branchId() == null ? null : findBranch(branches, user.branchId());
-        return new SessionResponse(user.employee(), loadBusiness(), branches, currentBranch);
-    }
-
-    @Override
-    public IssuedSession switchBranch(AuthenticatedUser user, Long branchId) {
-        List<BranchSummary> branches = allowedBranches(user.employeeId(), user.roleCode());
-        BranchSummary chosen = findBranch(branches, branchId);
-        if (chosen == null) {
-            throw new BranchNotAllowedException();
-        }
-        Instant now = Instant.now(clock);
-        // Same exp as the current token: switching branches never extends the session.
-        String token = tokenService.issue(user.accountId(), user.employeeId(), user.roleCode(), chosen.getId(), now,
-                user.tokenExpiresAt());
-        SessionResponse session = new SessionResponse(user.employee(), loadBusiness(), branches, chosen);
-        return new IssuedSession(session, token, user.tokenExpiresAt());
+        return new SessionResponse(employee, loadBusiness(), branches, currentBranch);
     }
 
     /** The company name from business_settings row 1, or null while the owner has not saved the settings yet. */
@@ -143,10 +117,6 @@ public class AuthServiceImpl implements AuthService {
         return RoleConstant.OWNER.equalsIgnoreCase(roleCode)
                 ? branchRepository.findAllActive()
                 : branchRepository.findActiveAssignedTo(employeeId);
-    }
-
-    private static BranchSummary findBranch(List<BranchSummary> branches, Long branchId) {
-        return branches.stream().filter(branch -> branch.getId().equals(branchId)).findFirst().orElse(null);
     }
 
     /**

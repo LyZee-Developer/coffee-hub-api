@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -13,13 +11,10 @@ import static org.mockito.Mockito.when;
 import com.coffeehub.config.AuthProperties;
 import com.coffeehub.dto.BranchSummary;
 import com.coffeehub.constant.RoleConstant;
-import com.coffeehub.dto.EmployeeSummary;
-import com.coffeehub.dto.RoleSummary;
 import com.coffeehub.enumeration.Gender;
 import com.coffeehub.exception.AccountDisabledException;
 import com.coffeehub.exception.AccountLockedException;
 import com.coffeehub.exception.InvalidCredentialsException;
-import com.coffeehub.exception.BranchNotAllowedException;
 import com.coffeehub.model.BusinessSettings;
 import com.coffeehub.model.Employee;
 import com.coffeehub.model.Role;
@@ -27,9 +22,7 @@ import com.coffeehub.model.UserAccount;
 import com.coffeehub.repository.BranchRepository;
 import com.coffeehub.repository.BusinessSettingsRepository;
 import com.coffeehub.repository.UserAccountRepository;
-import com.coffeehub.security.AuthenticatedUser;
-import com.coffeehub.security.SessionTokenService;
-import com.coffeehub.service.AuthService.IssuedSession;
+import com.coffeehub.dto.SessionResponse;
 import com.coffeehub.vo.auth.LoginRequest;
 import java.time.Clock;
 import java.time.Duration;
@@ -70,18 +63,15 @@ class AuthServiceImplTest {
     private BusinessSettingsRepository businessSettings;
     @Mock
     private PasswordEncoder encoder;
-    @Mock
-    private SessionTokenService tokens;
 
     private final AuthProperties properties =
-            new AuthProperties("unused", true, Duration.ofHours(12), 5, Duration.ofMinutes(15));
+            new AuthProperties(5, Duration.ofMinutes(15));
 
     @BeforeEach
     void stubEncoder() {
         when(encoder.encode(any())).thenReturn(DUMMY);
         when(encoder.matches("right", HASH)).thenReturn(true);
         when(encoder.matches("wrong", HASH)).thenReturn(false);
-        when(tokens.issue(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn("signed-token");
         BusinessSettings settings = new BusinessSettings();
         ReflectionTestUtils.setField(settings, "name", "ហាងកាហ្វេ");
         ReflectionTestUtils.setField(settings, "nameEn", "Coffee Hub");
@@ -89,7 +79,7 @@ class AuthServiceImplTest {
     }
 
     private AuthServiceImpl serviceAt(Instant now) {
-        return new AuthServiceImpl(accounts, branches, businessSettings, encoder, tokens, properties, Clock.fixed(now, ZoneOffset.UTC));
+        return new AuthServiceImpl(accounts, branches, businessSettings, encoder, properties, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private UserAccount account(String roleCode, boolean enabled, boolean employeeActive, LocalDateTime lockedUntil) {
@@ -109,32 +99,32 @@ class AuthServiceImplTest {
     }
 
     private static LoginRequest login(String password) {
-        return new LoginRequest("  sokha ", password);
+        LoginRequest request = new LoginRequest();
+        request.setUsername("sokha");
+        request.setPassword(password);
+        return request;
     }
 
     // --- login: success and branches ---------------------------------------------------------------
 
     @Test
-    void successfulLoginWithOneBranchSelectsItAndIssuesAToken() {
+    void successfulLoginWithOneBranchSelectsIt() {
         account(RoleConstant.CASHIER, true, true, null);
         when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of(RIVERSIDE));
 
-        IssuedSession issued = serviceAt(NOW).login(login("right"));
+        SessionResponse session = serviceAt(NOW).login(login("right"));
 
-        assertThat(issued.token()).isEqualTo("signed-token");
-        assertThat(issued.expiresAt()).isEqualTo(NOW.plus(Duration.ofHours(12)));
-        assertThat(issued.session().getEmployee().getId()).isEqualTo(EMPLOYEE_ID);
-        assertThat(issued.session().getEmployee().getEmployeeCode()).isEqualTo("EMP012");
-        assertThat(issued.session().getEmployee().getFullName()).isEqualTo("សុខា");
-        assertThat(issued.session().getEmployee().getFullNameEn()).isEqualTo("Sokha");
-        assertThat(issued.session().getEmployee().getUsername()).isEqualTo("sokha");
-        assertThat(issued.session().getEmployee().getRole().getCode()).isEqualTo(RoleConstant.CASHIER);
-        assertThat(issued.session().getBusiness().getName()).isEqualTo("ហាងកាហ្វេ");
-        assertThat(issued.session().getBusiness().getNameEn()).isEqualTo("Coffee Hub");
-        assertThat(issued.session().getBranches()).containsExactly(RIVERSIDE);
-        assertThat(issued.session().getCurrentBranch()).isEqualTo(RIVERSIDE);
+        assertThat(session.getEmployee().getId()).isEqualTo(EMPLOYEE_ID);
+        assertThat(session.getEmployee().getEmployeeCode()).isEqualTo("EMP012");
+        assertThat(session.getEmployee().getFullName()).isEqualTo("សុខា");
+        assertThat(session.getEmployee().getFullNameEn()).isEqualTo("Sokha");
+        assertThat(session.getEmployee().getUsername()).isEqualTo("sokha");
+        assertThat(session.getEmployee().getRole().getCode()).isEqualTo(RoleConstant.CASHIER);
+        assertThat(session.getBusiness().getName()).isEqualTo("ហាងកាហ្វេ");
+        assertThat(session.getBusiness().getNameEn()).isEqualTo("Coffee Hub");
+        assertThat(session.getBranches()).containsExactly(RIVERSIDE);
+        assertThat(session.getCurrentBranch()).isEqualTo(RIVERSIDE);
         verify(accounts).recordSuccessfulLogin(ACCOUNT_ID, NOW_UTC);
-        verify(tokens).issue(ACCOUNT_ID, EMPLOYEE_ID, "CASHIER", 7L, NOW, NOW.plus(Duration.ofHours(12)));
     }
 
     @Test
@@ -143,11 +133,10 @@ class AuthServiceImplTest {
         when(branches.findActiveAssignedTo(EMPLOYEE_ID))
                 .thenReturn(List.of(RIVERSIDE, TOUL_KORK));
 
-        IssuedSession issued = serviceAt(NOW).login(login("right"));
+        SessionResponse session = serviceAt(NOW).login(login("right"));
 
-        assertThat(issued.session().getBranches()).hasSize(2);
-        assertThat(issued.session().getCurrentBranch()).isNull();
-        verify(tokens).issue(eq(ACCOUNT_ID), eq(EMPLOYEE_ID), eq("MANAGER"), isNull(), eq(NOW), any());
+        assertThat(session.getBranches()).hasSize(2);
+        assertThat(session.getCurrentBranch()).isNull();
     }
 
     @Test
@@ -155,10 +144,10 @@ class AuthServiceImplTest {
         account(RoleConstant.CASHIER, true, true, null);
         when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of());
 
-        IssuedSession issued = serviceAt(NOW).login(login("right"));
+        SessionResponse session = serviceAt(NOW).login(login("right"));
 
-        assertThat(issued.session().getBranches()).isEmpty();
-        assertThat(issued.session().getCurrentBranch()).isNull();
+        assertThat(session.getBranches()).isEmpty();
+        assertThat(session.getCurrentBranch()).isNull();
     }
 
     @Test
@@ -167,9 +156,9 @@ class AuthServiceImplTest {
         when(branches.findAllActive())
                 .thenReturn(List.of(new BranchSummary(1L, "DT-01", "ក", null), new BranchSummary(2L, "RS-01", "ខ", null)));
 
-        IssuedSession issued = serviceAt(NOW).login(login("right"));
+        SessionResponse session = serviceAt(NOW).login(login("right"));
 
-        assertThat(issued.session().getBranches()).hasSize(2);
+        assertThat(session.getBranches()).hasSize(2);
         verify(branches, never()).findActiveAssignedTo(anyLong());
     }
 
@@ -255,7 +244,6 @@ class AuthServiceImplTest {
                         ex -> assertThat(ex.getLockedUntil()).isEqualTo(NOW.plusSeconds(1)));
 
         verify(accounts, never()).recordSuccessfulLogin(anyLong(), any());
-        verify(tokens, never()).issue(anyLong(), anyLong(), any(), any(), any(), any());
     }
 
     @Test
@@ -263,9 +251,9 @@ class AuthServiceImplTest {
         account(RoleConstant.MANAGER, true, true, NOW_UTC);
         when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of());
 
-        IssuedSession issued = serviceAt(NOW).login(login("right")); // now == locked_until: unlocked
+        SessionResponse session = serviceAt(NOW).login(login("right")); // now == locked_until: unlocked
 
-        assertThat(issued.token()).isEqualTo("signed-token");
+        assertThat(session.getEmployee().getId()).isEqualTo(EMPLOYEE_ID);
         verify(accounts).recordSuccessfulLogin(ACCOUNT_ID, NOW_UTC);
     }
 
@@ -313,78 +301,5 @@ class AuthServiceImplTest {
                 .isInstanceOf(InvalidCredentialsException.class);
 
         verify(accounts).incrementFailedAttempts(ACCOUNT_ID, NOW_UTC);
-    }
-
-    // --- /me and branch switching -----------------------------------------------------------------
-
-    private AuthenticatedUser user(String roleCode, Long branchId) {
-        EmployeeSummary employee = new EmployeeSummary(EMPLOYEE_ID, "EMP012", "សុខា", "Sokha", "sokha",
-                new RoleSummary(2L, roleCode, "តួនាទី", null));
-        return new AuthenticatedUser(ACCOUNT_ID, employee, branchId, NOW.plus(Duration.ofHours(3)));
-    }
-
-    @Test
-    void currentSessionKeepsTheTokenBranchWhileItIsStillAllowed() {
-        when(branches.findActiveAssignedTo(EMPLOYEE_ID))
-                .thenReturn(List.of(RIVERSIDE, TOUL_KORK));
-
-        var session = serviceAt(NOW).currentSession(user(RoleConstant.MANAGER, 8L));
-
-        assertThat(session.getCurrentBranch()).isEqualTo(TOUL_KORK);
-        assertThat(session.getEmployee().getUsername()).isEqualTo("sokha");
-        assertThat(session.getBusiness().getName()).isEqualTo("ហាងកាហ្វេ");
-    }
-
-    @Test
-    void currentSessionDropsABranchThatIsNoLongerAllowed() {
-        when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of(RIVERSIDE));
-
-        var session = serviceAt(NOW).currentSession(user(RoleConstant.MANAGER, 8L));
-
-        assertThat(session.getCurrentBranch()).isNull();
-        assertThat(session.getBranches()).hasSize(1);
-    }
-
-    @Test
-    void currentSessionWithoutABranchClaimHasNoCurrentBranch() {
-        when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of(RIVERSIDE));
-
-        assertThat(serviceAt(NOW).currentSession(user(RoleConstant.MANAGER, null)).getCurrentBranch()).isNull();
-    }
-
-    @Test
-    void switchingToAnAssignedBranchReissuesTheTokenWithTheSameExpiry() {
-        AuthenticatedUser user = user(RoleConstant.MANAGER, null);
-        when(branches.findActiveAssignedTo(EMPLOYEE_ID))
-                .thenReturn(List.of(RIVERSIDE, TOUL_KORK));
-
-        IssuedSession issued = serviceAt(NOW).switchBranch(user, 8L);
-
-        assertThat(issued.session().getCurrentBranch()).isEqualTo(TOUL_KORK);
-        assertThat(issued.expiresAt()).isEqualTo(user.tokenExpiresAt());
-        verify(tokens).issue(ACCOUNT_ID, EMPLOYEE_ID, "MANAGER", 8L, NOW, user.tokenExpiresAt());
-    }
-
-    @Test
-    void switchingToABranchThatIsNotAllowedIsRefused() {
-        when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of(RIVERSIDE));
-
-        assertThatThrownBy(() -> serviceAt(NOW).switchBranch(user(RoleConstant.CASHIER, null), 99L))
-                .isInstanceOf(BranchNotAllowedException.class);
-
-        verify(tokens, never()).issue(anyLong(), anyLong(), any(), any(), any(), any());
-    }
-
-    @Test
-    void anOwnerMayPickAnyActiveBranchButNotAnUnknownOne() {
-        when(branches.findAllActive()).thenReturn(List.of(new BranchSummary(1L, "DT-01", "ផ្សារថ្មី", "Downtown")));
-
-        IssuedSession ok = serviceAt(NOW).switchBranch(user(RoleConstant.OWNER, null), 1L);
-        assertThat(ok.session().getCurrentBranch().getId()).isEqualTo(1L);
-
-        // an unknown or inactive branch is not in the owner's list: same refusal as any other
-        assertThatThrownBy(() -> serviceAt(NOW).switchBranch(user(RoleConstant.OWNER, null), 500L))
-                .isInstanceOf(BranchNotAllowedException.class);
-        verify(branches, never()).findActiveAssignedTo(anyLong());
     }
 }

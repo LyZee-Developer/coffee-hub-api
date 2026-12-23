@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Login rules of the Feature 4 contract: username 3-50 of letters, digits, dot, underscore, dash. */
+/** Login body rules: username and password are required; no username format rule and no trimming (owner's edit 2026-12-21). */
 class LoginRequestTest {
 
     private static ValidatorFactory factory;
@@ -30,30 +30,24 @@ class LoginRequestTest {
     }
 
     private static List<String> messagesFor(String username, String password, String field) {
-        return validator.validate(new LoginRequest(username, password)).stream()
+        return validator.validate(request(username, password)).stream()
                 .filter(violation -> violation.getPropertyPath().toString().equals(field))
                 .map(violation -> violation.getMessage())
                 .toList();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"own", "owner", "Sokha.Chan", "a_b-c.9", "123"})
+    @ValueSource(strings = {"own", "owner", "Sokha.Chan", "a_b-c.9", "123", "admin@9900"})
     void acceptsAValidUsername(String username) {
-        assertThat(validator.validate(new LoginRequest(username, "pw"))).isEmpty();
+        assertThat(validator.validate(request(username, "pw"))).isEmpty();
     }
 
     @Test
-    void aMaximumLengthUsernameIsAccepted() {
-        assertThat(validator.validate(new LoginRequest("a".repeat(50), "pw"))).isEmpty();
-    }
+    void usernameAndPasswordAreKeptExactlyAsSent() {
+        LoginRequest request = request("  owner  ", " pw ");
 
-    @Test
-    void surroundingSpacesAreTrimmedBeforeValidation() {
-        LoginRequest request = new LoginRequest("  owner  ", " pw ");
-
-        assertThat(request.username()).isEqualTo("owner");
-        assertThat(request.password()).isEqualTo(" pw "); // passwords are never trimmed
-        assertThat(validator.validate(request)).isEmpty();
+        assertThat(request.getUsername()).isEqualTo("  owner  ");
+        assertThat(request.getPassword()).isEqualTo(" pw ");
     }
 
     @ParameterizedTest
@@ -65,19 +59,6 @@ class LoginRequestTest {
     @Test
     void aMissingUsernameGetsTheRequiredMessage() {
         assertThat(messagesFor(null, "pw", "username")).containsExactly("Enter your username.");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"ab", "has space", "sokha@example.test", "ឈ្មោះ", "semi;colon"})
-    void aBadUsernameGetsTheFormatMessage(String username) {
-        assertThat(messagesFor(username, "pw", "username"))
-                .containsExactly("Username is 3–50 letters, digits, dot, dash or underscore.");
-    }
-
-    @Test
-    void aTooLongUsernameGetsTheFormatMessage() {
-        assertThat(messagesFor("a".repeat(51), "pw", "username"))
-                .containsExactly("Username is 3–50 letters, digits, dot, dash or underscore.");
     }
 
     @Test
@@ -93,6 +74,14 @@ class LoginRequestTest {
 
     @Test
     void toStringNeverShowsTheCredentials() {
-        assertThat(new LoginRequest("owner", "secret-pw").toString()).doesNotContain("secret-pw", "owner");
+        assertThat(request("owner", "secret-pw").toString()).doesNotContain("secret-pw", "owner");
+    }
+
+    /** Builds the request the way Jackson does: no-args constructor, then the setters. */
+    private static LoginRequest request(String username, String password) {
+        LoginRequest request = new LoginRequest();
+        request.setUsername(username);
+        request.setPassword(password);
+        return request;
     }
 }

@@ -6,21 +6,16 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.Check;
 import org.hibernate.annotations.ColumnDefault;
 
 @Entity
-@Table(name = "branches", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_branches_code", columnNames = "code"),
-        @UniqueConstraint(name = "uk_branches_name", columnNames = "name")
-})
-@Check(name = "ck_branches_code_format", constraints = "code ~ '^[A-Za-z0-9-]{1,20}$'")
+// Unique and CHECK rules: Flyway V2__add_unique_and_check_constraints.sql (owner's choice 2026-12-23).
+@Table(name = "branches")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -31,7 +26,7 @@ public class Branch extends AuditableEntity {
     @Setter(AccessLevel.NONE)
     private Long id;
 
-    // Always stored in UPPER case (see setCode), so the plain unique constraint is case-insensitive in practice.
+    // Always stored in UPPER case (see setCode), so the unique rule (Flyway V2) is case-insensitive in practice.
     @Setter(AccessLevel.NONE)
     @Column(name = "code", nullable = false, length = 20)
     private String code;

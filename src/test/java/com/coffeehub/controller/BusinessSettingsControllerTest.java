@@ -14,25 +14,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.coffeehub.config.SecurityConfig;
-import com.coffeehub.constant.RoleConstant;
 import com.coffeehub.dto.BusinessSettingsResponse;
-import com.coffeehub.dto.EmployeeSummary;
-import com.coffeehub.dto.RoleSummary;
 import com.coffeehub.enumeration.TaxMode;
 import com.coffeehub.exception.ResourceNotFoundException;
-import com.coffeehub.security.AuthenticatedUser;
-import com.coffeehub.security.SessionTokenService;
 import com.coffeehub.service.BusinessSettingsService;
-import com.coffeehub.service.SessionUserService;
 import com.coffeehub.vo.businesssettings.BusinessSettingsRequest;
-import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.Optional;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -52,36 +41,14 @@ import org.springframework.test.web.servlet.ResultActions;
 class BusinessSettingsControllerTest {
 
     private static final String URL = "/api/v1/business-settings";
-    private static final String CSRF = "csrf-token-value";
 
     @Autowired
     private MockMvc mockMvc;
-    @Autowired
-    private SessionTokenService tokens;
 
     @MockitoBean
     private BusinessSettingsService service;
-    @MockitoBean
-    private SessionUserService sessionUserService;
-
-    private Instant now;
-    private Instant exp;
-
-    @BeforeEach
-    void setUp() {
-        now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        exp = now.plus(12, ChronoUnit.HOURS);
-    }
 
     // --- helpers --------------------------------------------------------------------------------
-
-    private Cookie session(String roleCode) {
-        EmployeeSummary employee = new EmployeeSummary(12L, "EMP012", "សុខា", "Sokha", "sokha",
-                new RoleSummary(2L, roleCode, "role", null));
-        when(sessionUserService.loadActiveUser(eq(1L), eq(12L), any(), any(), any()))
-                .thenReturn(Optional.of(new AuthenticatedUser(1L, employee, null, exp)));
-        return new Cookie("CH_SESSION", tokens.issue(1L, 12L, roleCode, null, now, exp));
-    }
 
     private static BusinessSettingsResponse response() {
         return new BusinessSettingsResponse("ហាងកាហ្វេ", "Coffee Hub", null, null, null, null, null, "USD",
@@ -102,18 +69,18 @@ class BusinessSettingsControllerTest {
         return json.replaceAll("\"" + field + "\":(\"[^\"]*\"|[^,}]*)", "\"" + field + "\":" + rawJsonValue);
     }
 
-    private ResultActions putAsOwner(String body) throws Exception {
-        return mockMvc.perform(put(URL).cookie(session(RoleConstant.OWNER), new Cookie("XSRF-TOKEN", CSRF))
-                .header("X-XSRF-TOKEN", CSRF).contentType(MediaType.APPLICATION_JSON).content(body));
+    private ResultActions putSettings(String body) throws Exception {
+        // No cookie or CSRF header: sign-in security is paused (2026-12-20).
+        return mockMvc.perform(put(URL).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     // --- GET ------------------------------------------------------------------------------------
 
     @Test
-    void get_signedInCashier_returns200WithTheContractFields() throws Exception {
+    void get_returns200WithTheContractFields() throws Exception {
         when(service.get()).thenReturn(response());
 
-        mockMvc.perform(get(URL).cookie(session(RoleConstant.CASHIER)))
+        mockMvc.perform(get(URL))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("ហាងកាហ្វេ"))
                 .andExpect(jsonPath("$.data.nameEn").value("Coffee Hub"))
@@ -133,26 +100,19 @@ class BusinessSettingsControllerTest {
     void get_notSavedYet_returns404NotFound() throws Exception {
         when(service.get()).thenThrow(new ResourceNotFoundException());
 
-        mockMvc.perform(get(URL).cookie(session(RoleConstant.OWNER)))
+        mockMvc.perform(get(URL))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 
-    @Test
-    void get_withoutSession_returns401() throws Exception {
-        mockMvc.perform(get(URL))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
-    }
-
-    // --- PUT: status codes and security ---------------------------------------------------------
+    // --- PUT: status codes ---------------------------------------------------------------------
 
     @Test
     void put_firstSave_returns201() throws Exception {
         when(service.exists()).thenReturn(false);
         when(service.save(any())).thenReturn(response());
 
-        putAsOwner(bodyWith(null, null))
+        putSettings(bodyWith(null, null))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.name").value("ហាងកាហ្វេ"));
     }
@@ -162,39 +122,11 @@ class BusinessSettingsControllerTest {
         when(service.exists()).thenReturn(true);
         when(service.save(any())).thenReturn(response());
 
-        putAsOwner(bodyWith(null, null))
+        putSettings(bodyWith(null, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.baseCurrency").value("USD"));
     }
 
-    @Test
-    @Disabled("Role checks (@PreAuthorize) are paused by the owner 2026-12-20; enable again when they are added.")
-    void put_nonOwner_returns403AccessDenied() throws Exception {
-        mockMvc.perform(put(URL).cookie(session(RoleConstant.MANAGER), new Cookie("XSRF-TOKEN", CSRF))
-                        .header("X-XSRF-TOKEN", CSRF).contentType(MediaType.APPLICATION_JSON)
-                        .content(bodyWith(null, null)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
-
-        verify(service, never()).save(any());
-    }
-
-    @Test
-    void put_withoutCsrfHeader_returns403CsrfInvalid() throws Exception {
-        mockMvc.perform(put(URL).cookie(session(RoleConstant.OWNER)).contentType(MediaType.APPLICATION_JSON)
-                        .content(bodyWith(null, null)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
-
-        verify(service, never()).save(any());
-    }
-
-    @Test
-    void put_withoutSession_returns401() throws Exception {
-        mockMvc.perform(put(URL).cookie(new Cookie("XSRF-TOKEN", CSRF)).header("X-XSRF-TOKEN", CSRF)
-                        .contentType(MediaType.APPLICATION_JSON).content(bodyWith(null, null)))
-                .andExpect(status().isUnauthorized());
-    }
 
     // --- PUT: validation ------------------------------------------------------------------------
 
@@ -227,7 +159,7 @@ class BusinessSettingsControllerTest {
     @ParameterizedTest(name = "{0} = {1} is rejected")
     @MethodSource("invalidFields")
     void put_invalidField_returns400WithThatFieldInErrors(String field, String rawJsonValue) throws Exception {
-        putAsOwner(bodyWith(field, rawJsonValue))
+        putSettings(bodyWith(field, rawJsonValue))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
@@ -242,7 +174,7 @@ class BusinessSettingsControllerTest {
         when(service.exists()).thenReturn(true);
         when(service.save(any())).thenReturn(response());
 
-        putAsOwner(bodyWith("defaultTaxRate", rate)).andExpect(status().isOk());
+        putSettings(bodyWith("defaultTaxRate", rate)).andExpect(status().isOk());
     }
 
     @ParameterizedTest(name = "khrRounding {0} is accepted")
@@ -251,20 +183,20 @@ class BusinessSettingsControllerTest {
         when(service.exists()).thenReturn(true);
         when(service.save(any())).thenReturn(response());
 
-        putAsOwner(bodyWith("khrRounding", rounding)).andExpect(status().isOk());
+        putSettings(bodyWith("khrRounding", rounding)).andExpect(status().isOk());
     }
 
     @Test
     void put_unknownTaxMode_returns400MalformedRequest() throws Exception {
         // An enum value Jackson cannot read is rejected before Bean Validation runs, so it is not a field error.
-        putAsOwner(bodyWith("taxMode", "\"BOTH\""))
+        putSettings(bodyWith("taxMode", "\"BOTH\""))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
     }
 
     @Test
     void put_emptyBody_returns400ListingEveryRequiredField() throws Exception {
-        putAsOwner("{}")
+        putSettings("{}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.errors[?(@.field=='name')]").isNotEmpty())
@@ -284,7 +216,7 @@ class BusinessSettingsControllerTest {
                 .replaceAll("\"address\":null", "\"address\":\"\"")
                 .replaceAll("\"logoUrl\":\"[^\"]*\"", "\"logoUrl\":\"  https://example.com/a.png \"");
 
-        putAsOwner(body).andExpect(status().isCreated());
+        putSettings(body).andExpect(status().isCreated());
 
         ArgumentCaptor<BusinessSettingsRequest> captor = ArgumentCaptor.forClass(BusinessSettingsRequest.class);
         verify(service).save(captor.capture());

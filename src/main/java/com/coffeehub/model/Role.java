@@ -6,7 +6,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -15,7 +14,8 @@ import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
 
 @Entity
-@Table(name = "roles", uniqueConstraints = @UniqueConstraint(name = "uk_roles_code", columnNames = "code"))
+// Unique and CHECK rules: Flyway V2__add_unique_and_check_constraints.sql (owner's choice 2026-12-23).
+@Table(name = "roles")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -25,7 +25,7 @@ public class Role extends AuditableEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // Always stored in UPPER case (see setCode), so the plain unique constraint is case-insensitive in practice.
+    // Always stored in UPPER case (see setCode), so the unique rule (Flyway V2) is case-insensitive in practice.
     @Setter(AccessLevel.NONE)
     @Column(name = "code", nullable = false, length = 50)
     private String code;

@@ -9,7 +9,6 @@ import com.coffeehub.config.SecurityConfig;
 import com.coffeehub.dto.HealthResponse;
 import com.coffeehub.enumeration.ComponentStatus;
 import com.coffeehub.service.HealthService;
-import com.coffeehub.service.SessionUserService;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,11 +29,8 @@ class HealthControllerTest {
     @MockitoBean
     private HealthService healthService;
 
-    @MockitoBean
-    private SessionUserService sessionUserService; // needed by SecurityConfig (not used by these tests)
-
     @Test
-    void returns200WhenDatabaseIsUpWithoutAuthentication() throws Exception {
+    void returns200WhenDatabaseIsUp() throws Exception {
         when(healthService.check()).thenReturn(new HealthResponse(ComponentStatus.UP, ComponentStatus.UP, NOW));
 
         mockMvc.perform(get("/api/v1/health"))
@@ -58,8 +54,9 @@ class HealthControllerTest {
     }
 
     @Test
-    void otherApiPathsRequireAuthentication() throws Exception {
+    void unknownPath_returns404NotAuthentication() throws Exception {
+        // Sign-in security is paused (2026-12-20): nothing answers 401.
         mockMvc.perform(get("/api/v1/orders"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isNotFound());
     }
 }

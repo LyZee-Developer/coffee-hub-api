@@ -1,6 +1,5 @@
 package com.coffeehub.config;
 
-import com.coffeehub.util.SecurityUtils;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -12,7 +11,8 @@ import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 
 /**
  * Fills created_at / created_by / updated_at / updated_by on entities (see {@code AuditableEntity}), using the
- * injected Clock and the signed-in user's username. {@code modifyOnCreate = false} keeps updated_* empty on insert, as the
+ * injected Clock. created_by / updated_by stay null while sign-in security is paused (owner's choice 2026-12-20):
+ * there is no signed-in user to read; they get the username again when the session comes back. {@code modifyOnCreate = false} keeps updated_* empty on insert, as the
  * database design says ("empty until the first update").
  */
 @Configuration
@@ -25,9 +25,9 @@ public class JpaAuditingConfig {
         return () -> Optional.of(LocalDateTime.now(clock));
     }
 
-    /** The signed-in user's username; empty (so the column stays null) when nobody is signed in, e.g. the dev seed. */
+    /** Empty for now, so created_by / updated_by stay null (no signed-in user while security is paused). */
     @Bean
     public AuditorAware<String> auditorProvider() {
-        return SecurityUtils::currentUsername;
+        return Optional::empty;
     }
 }

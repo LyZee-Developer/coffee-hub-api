@@ -2,6 +2,8 @@ package com.coffeehub.repository;
 
 import com.coffeehub.model.UserAccount;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -18,15 +20,6 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
             where lower(ua.username) = lower(:username)
             """)
     Optional<UserAccount> findForLogin(@Param("username") String username);
-
-    /** Per-request session check, by primary key, with everything the principal needs (no extra queries). */
-    @Query("""
-            select ua from UserAccount ua
-            join fetch ua.employee e
-            join fetch e.role
-            where ua.id = :id
-            """)
-    Optional<UserAccount> findForSession(@Param("id") Long id);
 
     @Query("select count(ua) > 0 from UserAccount ua where lower(ua.username) = lower(:username)")
     boolean existsByUsernameIgnoringCase(@Param("username") String username);
@@ -65,4 +58,15 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
 
     @Query("select ua.lockedUntil from UserAccount ua where ua.id = :id")
     LocalDateTime findLockedUntil(@Param("id") Long id);
+
+    /** One row of {@link #findUsernamesOf}. */
+    interface EmployeeUsername {
+        Long getEmployeeId();
+
+        String getUsername();
+    }
+
+    /** The login name of each of these employees that has a login: one query for a whole page. */
+    @Query("select ua.employee.id as employeeId, ua.username as username from UserAccount ua where ua.employee.id in :employeeIds")
+    List<EmployeeUsername> findUsernamesOf(@Param("employeeIds") Collection<Long> employeeIds);
 }

@@ -1,7 +1,5 @@
 package com.coffeehub.util;
 
-import com.coffeehub.constant.RoleConstant;
-import com.coffeehub.security.AuthenticatedUser;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
@@ -12,20 +10,13 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
-import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * Small security helpers for code that has no {@code @AuthenticationPrincipal} parameter (filters, token
- * resolvers). In controllers keep using {@code @AuthenticationPrincipal AuthenticatedUser user}.
- *
- * <p>Never log the values these methods return: they are session and CSRF tokens.
+ * Small security helpers: cookies, constant-time compare, masking for logs, random tokens.
+ * Helpers about the signed-in user come back with the sign-in session (paused, owner's choice 2026-12-20).
  *
  * <pre>{@code
- * Optional<String> token = SecurityUtils.findCookieValue(request, AuthConstant.SESSION_COOKIE);
- * boolean isOwner = SecurityUtils.isOwner();
- * long employeeId = SecurityUtils.requireCurrentUser().employeeId();
+ * Optional<String> value = SecurityUtils.findCookieValue(request, "NAME");
  * log.info("Password reset for {}", SecurityUtils.maskEmail(email));   // "d***@example.com"
  * }</pre>
  */
@@ -60,35 +51,6 @@ public final class SecurityUtils {
     }
 
     /**
-     * The signed-in user of the current request.
-     *
-     * @return the user, or empty when nobody is signed in (no authentication, or an anonymous one)
-     */
-    public static Optional<AuthenticatedUser> currentUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof AuthenticatedUser user) {
-            return Optional.of(user);
-        }
-        return Optional.empty();
-    }
-
-    /**
-     * The signed-in user of the current request, for code that cannot work without one.
-     *
-     * @throws AuthenticationCredentialsNotFoundException when nobody is signed in; the API answers 401
-     */
-    public static AuthenticatedUser requireCurrentUser() {
-        return currentUser().orElseThrow(() -> new AuthenticationCredentialsNotFoundException("No signed-in user."));
-    }
-
-    /** {@code true} when someone is signed in and their role code is this one (case does not matter). */
-    public static boolean hasRole(String roleCode) {
-        return currentUser()
-                .map(user -> user.roleCode().equalsIgnoreCase(roleCode))
-                .orElse(false);
-    }
-
-    /**
      * Compares two secrets (tokens, codes) in constant time. Why not {@code equals}: it stops at the first
      * different character, and the time it takes can leak how much of a guess was right.
      *
@@ -116,41 +78,6 @@ public final class SecurityUtils {
             return EMAIL_MASK;
         }
         return email.charAt(0) + EMAIL_MASK + email.substring(atIndex);
-    }
-
-    /** {@code true} when someone is signed in. */
-    public static boolean isAuthenticated() {
-        return currentUser().isPresent();
-    }
-
-    /** The signed-in employee's id. */
-    public static Optional<Long> currentEmployeeId() {
-        return currentUser().map(AuthenticatedUser::employeeId);
-    }
-
-    /** The signed-in user's login name; stored in the created_by / updated_by columns. */
-    public static Optional<String> currentUsername() {
-        return currentUser().map(user -> user.employee().getUsername());
-    }
-
-    /** The branch chosen in the session, or empty when none is chosen or nobody is signed in. */
-    public static Optional<Long> currentBranchId() {
-        return currentUser().map(AuthenticatedUser::branchId);
-    }
-
-    /** {@code true} when the signed-in user is an owner. */
-    public static boolean isOwner() {
-        return hasRole(RoleConstant.OWNER);
-    }
-
-    /** {@code true} when the signed-in user has one of these roles. */
-    public static boolean hasAnyRole(String... roleCodes) {
-        for (String role : roleCodes) {
-            if (hasRole(role)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** Hides all but the last 3 digits so a phone can appear in a log: "012345678" becomes "******678". */

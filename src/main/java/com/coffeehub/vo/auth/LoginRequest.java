@@ -5,19 +5,21 @@ import com.coffeehub.util.StringUtils;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
-public record LoginRequest(
-        @NotBlank(message = AuthConstant.USERNAME_REQUIRED)
-        // "^$|" lets an empty value through the pattern, so an empty username gets only the "Enter your username."
-        // message and not the format message as well.
-        @Pattern(regexp = "^$|" + AuthConstant.USERNAME_REGEX, message = AuthConstant.USERNAME_INVALID) String username,
-        @NotBlank(message = AuthConstant.PASSWORD_REQUIRED)
-        @Size(max = 128, message = AuthConstant.PASSWORD_TOO_LONG) String password) {
+@Getter
+@Setter
+@NoArgsConstructor
+public class LoginRequest {
 
-    /** Surrounding spaces of the username are ignored (contract); the password is never trimmed. */
-    public LoginRequest {
-        username = StringUtils.strip(username);
-    }
+    @NotBlank(message = AuthConstant.USERNAME_REQUIRED)
+    private String username;
+
+    @NotBlank(message = AuthConstant.PASSWORD_REQUIRED)
+    @Size(max = AuthConstant.PASSWORD_MAX_LENGTH, message = AuthConstant.PASSWORD_TOO_LONG)
+    private String password;
 
     @Override
     public String toString() {

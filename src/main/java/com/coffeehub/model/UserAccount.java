@@ -10,26 +10,20 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.Check;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
 /** The login of one employee. It is created after the employee. Never print this object: it holds the hash. */
 @Entity
-@Table(name = "user_accounts", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_user_accounts_employee", columnNames = "employee_id"),
-        @UniqueConstraint(name = "uk_user_accounts_username", columnNames = "username")
-})
-@Check(name = "ck_user_accounts_username_format", constraints = "username ~ '^[A-Za-z0-9._-]{3,50}$'")
-@Check(name = "ck_user_accounts_failed_login_attempts", constraints = "failed_login_attempts >= 0")
+// Unique and CHECK rules: Flyway V2__add_unique_and_check_constraints.sql (owner's choice 2026-12-23).
+@Table(name = "user_accounts")
 @Getter
 @Setter
 @NoArgsConstructor
