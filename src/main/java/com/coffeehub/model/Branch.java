@@ -14,7 +14,7 @@ import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
 
 @Entity
-// Unique and CHECK rules: Flyway V2__add_unique_and_check_constraints.sql (owner's choice 2026-12-23).
+// Unique and CHECK rules: Flyway V3__20261221_1133_add_unique_and_check_constraints.sql (owner's choice 2026-12-23).
 @Table(name = "branches")
 @Getter
 @Setter

@@ -14,7 +14,7 @@ import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
 
 @Entity
-// Unique and CHECK rules: Flyway V2__add_unique_and_check_constraints.sql (owner's choice 2026-12-23).
+// Unique and CHECK rules: Flyway V3__20261221_1133_add_unique_and_check_constraints.sql (owner's choice 2026-12-23).
 @Table(name = "roles")
 @Getter
 @Setter
@@ -26,7 +26,6 @@ public class Role extends AuditableEntity {
     private Long id;
 
     // Always stored in UPPER case (see setCode), so the unique rule (Flyway V2) is case-insensitive in practice.
-    @Setter(AccessLevel.NONE)
     @Column(name = "code", nullable = false, length = 50)
     private String code;
 
@@ -39,7 +38,6 @@ public class Role extends AuditableEntity {
     @Column(name = "description", length = 255)
     private String description;
 
-    @ColumnDefault("true")
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 

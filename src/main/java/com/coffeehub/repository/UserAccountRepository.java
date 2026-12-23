@@ -12,7 +12,6 @@ import org.springframework.data.repository.query.Param;
 
 public interface UserAccountRepository extends JpaRepository<UserAccount, Long> {
 
-    /** Sign-in lookup: lower() on both sides so it uses uk_user_accounts_username_lower (case-insensitive login). */
     @Query("""
             select ua from UserAccount ua
             join fetch ua.employee e
@@ -24,10 +23,6 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
     @Query("select count(ua) > 0 from UserAccount ua where lower(ua.username) = lower(:username)")
     boolean existsByUsernameIgnoringCase(@Param("username") String username);
 
-    /**
-     * Counts one wrong password, unless the account is locked right now (attempts during a lock neither count
-     * nor extend it). Atomic in the database; bulk updates bypass JPA auditing, so updated_at is set here.
-     */
     @Modifying
     @Query("""
             update UserAccount ua
@@ -69,4 +64,9 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
     /** The login name of each of these employees that has a login: one query for a whole page. */
     @Query("select ua.employee.id as employeeId, ua.username as username from UserAccount ua where ua.employee.id in :employeeIds")
     List<EmployeeUsername> findUsernamesOf(@Param("employeeIds") Collection<Long> employeeIds);
+
+    /** The login of one employee (at most one, uk_user_accounts_employee). */
+    Optional<UserAccount> findByEmployeeId(Long employeeId);
+
+    boolean existsByEmployeeId(Long employeeId);
 }

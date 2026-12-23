@@ -22,7 +22,7 @@ import org.hibernate.annotations.OnDeleteAction;
 
 /** The login of one employee. It is created after the employee. Never print this object: it holds the hash. */
 @Entity
-// Unique and CHECK rules: Flyway V2__add_unique_and_check_constraints.sql (owner's choice 2026-12-23).
+// Unique and CHECK rules: Flyway V3__20261221_1133_add_unique_and_check_constraints.sql (owner's choice 2026-12-23).
 @Table(name = "user_accounts")
 @Getter
 @Setter

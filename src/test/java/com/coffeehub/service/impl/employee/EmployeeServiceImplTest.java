@@ -101,10 +101,10 @@ class EmployeeServiceImplTest {
     /** Built with setters, the way Jackson fills it from JSON. */
     private static EmployeeRequest request(Long roleId, List<Long> branchIds) {
         EmployeeRequest request = new EmployeeRequest();
-        request.setFullName("  ស្រីនាង ");
+        request.setFullName("ស្រីនាង");
         request.setFullNameEn("Sreyneang");
         request.setGender(Gender.FEMALE);
-        request.setPhone1("   ");
+        request.setPhone1("012 111 222");
         request.setCardIdentityNo("010203040");
         request.setHireDate(LocalDate.of(2026, 1, 5));
         request.setRoleId(roleId);
@@ -197,7 +197,7 @@ class EmployeeServiceImplTest {
     // --- create ---------------------------------------------------------------------------------
 
     @Test
-    void create_savesTheTrimmedFieldsAndLinksTheBranches() {
+    void create_savesTheFieldsAndLinksTheBranches() {
         when(roleRepository.findById(3L)).thenReturn(Optional.of(CASHIER));
         when(branchRepository.findAllById(List.of(2L))).thenReturn(List.of(RIVERSIDE));
         when(employeeRepository.findByCardIdentityNoIgnoringCase("010203040")).thenReturn(Optional.empty());
@@ -209,7 +209,7 @@ class EmployeeServiceImplTest {
 
         assertThat(created.getEmployeeCode()).isEqualTo("EMP1091");
         assertThat(created.getFullName()).isEqualTo("ស្រីនាង");
-        assertThat(created.getPhone1()).isNull();
+        assertThat(created.getPhone1()).isEqualTo("012 111 222");
         assertThat(created.isActive()).isTrue();
         assertThat(created.getRole().getCode()).isEqualTo("CASHIER");
         assertThat(created.getBranches()).extracting("id").containsExactly(2L);

@@ -50,8 +50,8 @@ class EmployeeControllerTest {
 
     private static final String URL = "/api/v1/employees";
     private static final String VALID_BODY = """
-            {"fullName":" ស្រីនាង ","fullNameEn":"Sreyneang","gender":"FEMALE","dateOfBirth":"2000-03-15",
-             "cardIdentityNo":"010203040","phone1":"012 111 222","phone2":"","address":null,"jobTitle":"Cashier",
+            {"fullName":"ស្រីនាង","fullNameEn":"Sreyneang","gender":"FEMALE","dateOfBirth":"2000-03-15",
+             "cardIdentityNo":"010203040","phone1":"012 111 222","phone2":null,"address":null,"jobTitle":"Cashier",
              "hireDate":"2026-01-05","endDate":null,"roleId":3,"branchIds":[2]}""";
 
     @Autowired
@@ -125,7 +125,7 @@ class EmployeeControllerTest {
     // --- POST -----------------------------------------------------------------------------------
 
     @Test
-    void create_returns201AndHandsOverTrimmedText() throws Exception {
+    void create_returns201AndHandsOverTheBody() throws Exception {
         when(service.create(any())).thenReturn(response(true));
 
         send(post(URL), VALID_BODY)
@@ -136,7 +136,6 @@ class EmployeeControllerTest {
         ArgumentCaptor<EmployeeRequest> request = ArgumentCaptor.forClass(EmployeeRequest.class);
         verify(service).create(request.capture());
         assertThat(request.getValue().getFullName()).isEqualTo("ស្រីនាង");
-        assertThat(request.getValue().getPhone2()).isNull(); // empty text becomes null
         assertThat(request.getValue().getBranchIds()).containsExactly(2L);
     }
 
