@@ -124,7 +124,11 @@ public class EmployeeServiceImpl implements EmployeeService {
         return employeeRepository.findById(id).orElseThrow(ResourceNotFoundException::new);
     }
 
+    /** Null means the employee has no role yet. */
     private Role getActiveRole(Long roleId) {
+        if (roleId == null) {
+            return null;
+        }
         return roleRepository.findById(roleId)
                 .filter(Role::isActive)
                 .orElseThrow(() -> new ValidationFailedException("roleId", EmployeeConstant.ROLE_INVALID));
@@ -179,7 +183,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     private static boolean isOwner(Role role) {
-        return RoleConstant.OWNER.equals(role.getCode());
+        return role != null && RoleConstant.OWNER.equals(role.getCode());
     }
 
     // --- saving ---------------------------------------------------------------------------------

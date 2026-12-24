@@ -26,10 +26,10 @@ import com.coffeehub.repository.RoleRepository;
 import com.coffeehub.vo.permission.RolePermissionsRequest;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -46,8 +46,13 @@ class RolePermissionServiceImplTest {
     @Mock
     private PermissionItemRepository permissionItemRepository;
 
-    @InjectMocks
     private RolePermissionServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        PermissionRules rules = new PermissionRules(permissionRepository, permissionItemRepository);
+        service = new RolePermissionServiceImpl(roleRepository, permissionRepository, rolePermissionRepository, rules);
+    }
 
     private Role storedRole(String code) {
         Role role = new Role(code, "តួនាទី");

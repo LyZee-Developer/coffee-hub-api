@@ -100,7 +100,7 @@ public class AuthServiceImpl implements AuthService {
     /** Who signed in, the café, and the branches they may use. One branch only: it is chosen for them. */
     private SessionResponse buildSession(UserAccount account) {
         EmployeeSummary employee = EmployeeSummary.from(account);
-        List<BranchSummary> branches = allowedBranches(employee.getId(), employee.getRole().getCode());
+        List<BranchSummary> branches = allowedBranches(employee.getId(), account.getEmployee().getRoleCode());
         BranchSummary currentBranch = branches.size() == 1 ? branches.get(0) : null;
         return new SessionResponse(employee, loadBusiness(), branches, currentBranch);
     }
@@ -112,7 +112,7 @@ public class AuthServiceImpl implements AuthService {
                 .orElse(null);
     }
 
-    /** OWNER: every active branch. Others: only the active branches assigned in employee_branches. */
+    /** OWNER: every active branch. Others, also without a role: only the active branches assigned in employee_branches. */
     private List<BranchSummary> allowedBranches(Long employeeId, String roleCode) {
         return RoleConstant.OWNER.equalsIgnoreCase(roleCode)
                 ? branchRepository.findAllActive()

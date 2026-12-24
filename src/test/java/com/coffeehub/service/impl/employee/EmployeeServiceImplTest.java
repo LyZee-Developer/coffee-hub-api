@@ -234,6 +234,17 @@ class EmployeeServiceImplTest {
     }
 
     @Test
+    void create_withoutRole_isSavedButStillNeedsABranch() {
+        when(branchRepository.findAllById(List.of(2L))).thenReturn(List.of(RIVERSIDE));
+        when(employeeBranchRepository.findByEmployeeId(1091L)).thenReturn(List.of());
+        savesReturnTheEntity();
+
+        assertThat(service.create(request(null, List.of(2L))).getRole()).isNull();
+        assertThatThrownBy(() -> service.create(request(null, null)))
+                .isInstanceOfSatisfying(ValidationFailedException.class, ex -> assertThat(fieldOf(ex)).isEqualTo("branchIds"));
+    }
+
+    @Test
     void create_inactiveOrUnknownRole_isRefusedOnRoleId() {
         when(roleRepository.findById(9L)).thenReturn(Optional.of(OLD_ROLE));
         when(roleRepository.findById(99L)).thenReturn(Optional.empty());
@@ -331,6 +342,29 @@ class EmployeeServiceImplTest {
                     assertThat(fieldOf(ex)).isEqualTo("roleId");
                 });
         verify(employeeRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void update_givesARoleLaterAndCanTakeItAway() {
+        when(employeeRepository.findById(1091L)).thenReturn(Optional.of(employee(1091L, null, true)));
+        when(roleRepository.findById(3L)).thenReturn(Optional.of(CASHIER));
+        when(branchRepository.findAllById(List.of(2L))).thenReturn(List.of(RIVERSIDE));
+        when(employeeBranchRepository.findByEmployeeId(1091L)).thenReturn(List.of());
+        savesReturnTheEntity();
+
+        assertThat(service.update(1091L, request(3L, List.of(2L))).getRole().getCode()).isEqualTo("CASHIER");
+        assertThat(service.update(1091L, request(null, List.of(2L))).getRole()).isNull();
+    }
+
+    @Test
+    void update_removingTheRoleOfTheLastActiveOwner_is409() {
+        when(employeeRepository.findById(1090L)).thenReturn(Optional.of(employee(1090L, OWNER, true)));
+        when(branchRepository.findAllById(List.of(2L))).thenReturn(List.of(RIVERSIDE));
+        when(employeeRepository.countActiveWithRole(RoleConstant.OWNER)).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.update(1090L, request(null, List.of(2L))))
+                .isInstanceOfSatisfying(ConflictException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo(ErrorCode.LAST_ACTIVE_OWNER));
     }
 
     @Test

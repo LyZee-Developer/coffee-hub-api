@@ -50,7 +50,6 @@ public class EmployeeRequest {
 
     private LocalDate endDate;
 
-    @NotNull(message = EmployeeConstant.ROLE_REQUIRED)
     private Long roleId;
 
     private List<Long> branchIds;

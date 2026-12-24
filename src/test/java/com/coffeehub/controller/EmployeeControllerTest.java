@@ -152,7 +152,7 @@ class EmployeeControllerTest {
                 .andExpect(jsonPath("$.code").value(ErrorCode.VALIDATION_FAILED))
                 .andExpect(jsonPath("$.errors[?(@.field=='fullName')].message").value(EmployeeConstant.FULL_NAME_REQUIRED))
                 .andExpect(jsonPath("$.errors[?(@.field=='gender')].message").value(EmployeeConstant.GENDER_REQUIRED))
-                .andExpect(jsonPath("$.errors[?(@.field=='roleId')].message").value(EmployeeConstant.ROLE_REQUIRED));
+                .andExpect(jsonPath("$.errors[?(@.field=='roleId')].message").doesNotExist()); // optional
         verify(service, never()).create(any());
     }
 

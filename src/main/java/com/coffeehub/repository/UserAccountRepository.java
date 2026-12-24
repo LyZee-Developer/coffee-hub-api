@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -15,7 +16,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
     @Query("""
             select ua from UserAccount ua
             join fetch ua.employee e
-            join fetch e.role
+            left join fetch e.role
             where lower(ua.username) = lower(:username)
             """)
     Optional<UserAccount> findForLogin(@Param("username") String username);
@@ -69,4 +70,20 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
     Optional<UserAccount> findByEmployeeId(Long employeeId);
 
     boolean existsByEmployeeId(Long employeeId);
+
+    /** One login with its employee and role in the same query. */
+    @EntityGraph(attributePaths = {"employee", "employee.role"})
+    Optional<UserAccount> findWithEmployeeById(Long id);
+
+    /** Enabled logins of active employees, without those whose role is in the list. */
+    @Query("""
+            select ua from UserAccount ua
+            join fetch ua.employee e
+            left join fetch e.role r
+            where ua.enabled = true
+              and e.active = true
+              and (r is null or r.code not in :excludedRoleCodes)
+            order by ua.username
+            """)
+    List<UserAccount> findOptions(@Param("excludedRoleCodes") Collection<String> excludedRoleCodes);
 }

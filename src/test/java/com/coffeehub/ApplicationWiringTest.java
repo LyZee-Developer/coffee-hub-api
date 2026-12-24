@@ -10,6 +10,7 @@ import com.coffeehub.repository.PermissionRepository;
 import com.coffeehub.repository.RolePermissionRepository;
 import com.coffeehub.repository.RoleRepository;
 import com.coffeehub.repository.UserAccountRepository;
+import com.coffeehub.repository.UserPermissionRepository;
 import com.coffeehub.service.AuthService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +51,8 @@ class ApplicationWiringTest {
     @Autowired
     private RolePermissionRepository rolePermissionRepository;
     @Autowired
+    private UserPermissionRepository userPermissionRepository;
+    @Autowired
     private SecurityFilterChain securityFilterChain;
 
     @Test
@@ -63,6 +66,7 @@ class ApplicationWiringTest {
         assertThat(permissionRepository).isNotNull();
         assertThat(employeeBranchRepository).isNotNull();
         assertThat(rolePermissionRepository).isNotNull();
+        assertThat(userPermissionRepository).isNotNull();
         assertThat(securityFilterChain).isNotNull();
     }
 }

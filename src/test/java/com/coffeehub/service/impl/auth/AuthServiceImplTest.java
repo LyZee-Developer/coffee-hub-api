@@ -108,6 +108,17 @@ class AuthServiceImplTest {
     // --- login: success and branches ---------------------------------------------------------------
 
     @Test
+    void loginWithoutARole_getsOnlyTheAssignedBranches() {
+        account(RoleConstant.CASHIER, true, true, null).getEmployee().setRole(null);
+        when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of(RIVERSIDE));
+
+        SessionResponse session = serviceAt(NOW).login(login("right"));
+
+        assertThat(session.getEmployee().getRole()).isNull();
+        assertThat(session.getBranches()).containsExactly(RIVERSIDE);
+    }
+
+    @Test
     void successfulLoginWithOneBranchSelectsIt() {
         account(RoleConstant.CASHIER, true, true, null);
         when(branches.findActiveAssignedTo(EMPLOYEE_ID)).thenReturn(List.of(RIVERSIDE));

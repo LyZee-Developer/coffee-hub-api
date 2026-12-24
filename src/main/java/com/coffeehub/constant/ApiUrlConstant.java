@@ -12,4 +12,6 @@ public interface ApiUrlConstant {
     String USER_ACCOUNT = EMPLOYEES + "/{employeeId}/user-account";
     String ROLES = API + "/roles";
     String PERMISSIONS = API + "/permissions";
+    String USER_ACCOUNTS = API + "/user-accounts";
+    String USER_PERMISSIONS = API + "/user-permissions";
 }

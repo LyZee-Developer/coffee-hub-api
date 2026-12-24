@@ -41,8 +41,9 @@ public class Employee extends AuditableEntity {
     @Setter(AccessLevel.NONE)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "role_id", nullable = false, foreignKey = @ForeignKey(name = "fk_employees_role"))
+    // Null = no role yet; it can be given later (owner's choice 2026-12-24).
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "role_id", foreignKey = @ForeignKey(name = "fk_employees_role"))
     private Role role;
 
     @EmployeeCode
@@ -90,5 +91,10 @@ public class Employee extends AuditableEntity {
         this.role = role;
         this.fullName = fullName;
         this.gender = gender;
+    }
+
+    /** Null when the employee has no role yet. */
+    public String getRoleCode() {
+        return role == null ? null : role.getCode();
     }
 }

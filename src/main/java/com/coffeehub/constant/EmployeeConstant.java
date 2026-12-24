@@ -8,7 +8,6 @@ public interface EmployeeConstant {
     String FULL_NAME_REQUIRED = "Enter the full name.";
     String GENDER_REQUIRED = "Choose a gender.";
     String DATE_OF_BIRTH_IN_PAST = "Date of birth must be in the past.";
-    String ROLE_REQUIRED = "Choose a role.";
     String ROLE_INVALID = "Choose an active role.";
     String BRANCHES_REQUIRED = "Choose at least one branch.";
     String BRANCHES_INVALID = "Choose active branches only.";

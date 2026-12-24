@@ -1,8 +1,10 @@
 package com.coffeehub.service.impl.useraccount;
 
 import com.coffeehub.constant.ErrorCode;
+import com.coffeehub.constant.RoleConstant;
 import com.coffeehub.constant.UserAccountConstant;
 import com.coffeehub.dto.UserAccountResponse;
+import com.coffeehub.dto.UserAccountSummary;
 import com.coffeehub.exception.ConflictException;
 import com.coffeehub.exception.ResourceNotFoundException;
 import com.coffeehub.exception.ValidationFailedException;
@@ -18,6 +20,7 @@ import com.coffeehub.vo.useraccount.ResetPasswordRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -32,6 +35,13 @@ public class UserAccountServiceImpl implements UserAccountService {
     private final EmployeeRepository employeeRepository;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
+
+    @Override
+    public List<UserAccountSummary> findOptions() {
+        return userAccountRepository.findOptions(RoleConstant.WITH_ALL_PERMISSIONS).stream()
+                .map(UserAccountSummary::from)
+                .toList();
+    }
 
     @Override
     public UserAccountResponse findByEmployeeId(Long employeeId) {

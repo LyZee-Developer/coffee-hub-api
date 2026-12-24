@@ -17,6 +17,9 @@ public interface PermissionConstant {
     String PERMISSION_CODES_REQUIRED = "Send the list of permission codes.";
     String PERMISSION_CODES_INVALID = "Choose active permissions only.";
     String PERMISSION_CODES_DUPLICATE = "Choose each permission only once.";
+    String PERMISSION_CODES_EMPTY = "Choose at least one permission.";
+    String USER_ACCOUNT_REQUIRED = "Choose a user account.";
+    String USER_ACCOUNT_INVALID = "Choose an existing user account.";
     String ITEM_IS_ITSELF = "A permission cannot be an item of itself.";
     String ITEM_MAKES_CIRCLE = "One of these permissions already contains this permission.";
 
