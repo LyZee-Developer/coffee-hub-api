@@ -15,7 +15,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.coffeehub.config.SecurityConfig;
 import com.coffeehub.constant.PermissionConstant;
+import com.coffeehub.dto.PermissionItemsResponse;
 import com.coffeehub.dto.PermissionResponse;
+import com.coffeehub.service.PermissionItemService;
 import com.coffeehub.service.PermissionService;
 import com.coffeehub.specification.filter.PermissionRequestFilter;
 import java.time.Instant;
@@ -43,13 +45,16 @@ class PermissionControllerTest {
     @MockitoBean
     private PermissionService service;
 
+    @MockitoBean
+    private PermissionItemService itemService;
+
     private ResultActions send(MockHttpServletRequestBuilder request, String body) throws Exception {
         return mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private static PermissionResponse response(boolean active) {
         Instant now = Instant.parse("2026-12-24T03:10:00Z");
-        return new PermissionResponse("employee.view", "View employees", active, now, null, now, null);
+        return new PermissionResponse("employee.view", "employee", "View employees", active, now, null, now, null);
     }
 
     @Test
@@ -60,7 +65,7 @@ class PermissionControllerTest {
         mockMvc.perform(get(URL).param("q", "view").param("active", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].code").value("employee.view"))
-                .andExpect(jsonPath("$.data[0].parentCode").doesNotExist())
+                .andExpect(jsonPath("$.data[0].parentCode").value("employee"))
                 .andExpect(jsonPath("$.data[0].description").value("View employees"))
                 .andExpect(jsonPath("$.data[0].active").value(true))
                 .andExpect(jsonPath("$.data[0].createdAt").value("2026-12-24T03:10:00Z"));
@@ -81,7 +86,7 @@ class PermissionControllerTest {
     void create_returns201() throws Exception {
         when(service.create(any())).thenReturn(response(true));
 
-        send(post(URL), "{\"code\":\"employee.view\",\"description\":\"View employees\"}")
+        send(post(URL), "{\"code\":\"employee.view\",\"parentCode\":\"employee\",\"description\":\"View employees\"}")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.code").value("employee.view"));
     }
@@ -128,6 +133,28 @@ class PermissionControllerTest {
                 .andExpect(jsonPath("$.data.active").value(false));
     }
 
+    @Test
+    void items_getAndPutReturnTheContractFields() throws Exception {
+        PermissionItemsResponse items = new PermissionItemsResponse("hr.employee", List.of("hr.employee.create"));
+        when(itemService.findByPermissionCode("hr.employee")).thenReturn(items);
+        when(itemService.replace(eq("hr.employee"), any())).thenReturn(items);
+
+        mockMvc.perform(get(URL + "/hr.employee/items"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.permissionCode").value("hr.employee"))
+                .andExpect(jsonPath("$.data.itemCodes[0]").value("hr.employee.create"));
+        send(put(URL + "/hr.employee/items"), "{\"itemCodes\":[\"hr.employee.create\"]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.itemCodes[0]").value("hr.employee.create"));
+    }
+
+    @Test
+    void items_missingListOrNullCode_returns400() throws Exception {
+        for (String body : List.of("{}", "{\"itemCodes\":[null]}")) {
+            send(put(URL + "/hr.employee/items"), body).andExpect(status().isBadRequest());
+        }
+        verify(itemService, never()).replace(any(), any());
+    }
 
     @Test
     void list_withoutActive_asksForActiveOnly() throws Exception {

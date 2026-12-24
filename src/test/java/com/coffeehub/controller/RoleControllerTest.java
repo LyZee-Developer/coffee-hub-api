@@ -52,14 +52,15 @@ class RoleControllerTest {
     @Test
     void getPermissions_returnsTheContractFields() throws Exception {
         when(rolePermissionService.findByRoleId(3L))
-                .thenReturn(new RolePermissionsResponse(3L, "CASHIER", false, List.of("employee_view")));
+                .thenReturn(new RolePermissionsResponse(3L, "CASHIER", false, List.of("employee_view"), List.of("employee_view", "item_view")));
 
         mockMvc.perform(get("/api/v1/roles/3/permissions"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.roleId").value(3))
                 .andExpect(jsonPath("$.data.roleCode").value("CASHIER"))
                 .andExpect(jsonPath("$.data.allPermissions").value(false))
-                .andExpect(jsonPath("$.data.permissionCodes[0]").value("employee_view"));
+                .andExpect(jsonPath("$.data.permissionCodes[0]").value("employee_view"))
+                .andExpect(jsonPath("$.data.allowedCodes[1]").value("item_view"));
     }
 
     @Test
@@ -73,7 +74,7 @@ class RoleControllerTest {
     @Test
     void replacePermissions_emptyListIsAllowed() throws Exception {
         when(rolePermissionService.replace(eq(3L), any()))
-                .thenReturn(new RolePermissionsResponse(3L, "CASHIER", false, List.of()));
+                .thenReturn(new RolePermissionsResponse(3L, "CASHIER", false, List.of(), List.of()));
 
         mockMvc.perform(put("/api/v1/roles/3/permissions").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"permissionCodes\":[]}"))

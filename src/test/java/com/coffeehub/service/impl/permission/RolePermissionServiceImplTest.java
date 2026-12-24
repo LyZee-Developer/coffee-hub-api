@@ -16,8 +16,10 @@ import com.coffeehub.exception.ConflictException;
 import com.coffeehub.exception.ResourceNotFoundException;
 import com.coffeehub.exception.ValidationFailedException;
 import com.coffeehub.model.Permission;
+import com.coffeehub.model.PermissionItem;
 import com.coffeehub.model.Role;
 import com.coffeehub.model.RolePermission;
+import com.coffeehub.repository.PermissionItemRepository;
 import com.coffeehub.repository.PermissionRepository;
 import com.coffeehub.repository.RolePermissionRepository;
 import com.coffeehub.repository.RoleRepository;
@@ -41,6 +43,8 @@ class RolePermissionServiceImplTest {
     private PermissionRepository permissionRepository;
     @Mock
     private RolePermissionRepository rolePermissionRepository;
+    @Mock
+    private PermissionItemRepository permissionItemRepository;
 
     @InjectMocks
     private RolePermissionServiceImpl service;
@@ -53,7 +57,7 @@ class RolePermissionServiceImplTest {
     }
 
     private static Permission permission(String code, boolean active) {
-        Permission permission = new Permission(code, "About " + code);
+        Permission permission = new Permission(code, null, "About " + code);
         permission.setActive(active);
         return permission;
     }
@@ -80,6 +84,7 @@ class RolePermissionServiceImplTest {
 
             assertThat(response.isAllPermissions()).isTrue();
             assertThat(response.getPermissionCodes()).containsExactly("a_view", "b_view");
+            assertThat(response.getAllowedCodes()).containsExactly("a_view", "b_view");
         }
     }
 
@@ -88,6 +93,26 @@ class RolePermissionServiceImplTest {
         when(roleRepository.findById(9L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.findByRoleId(9L)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void findByRoleId_addsItemsOfItemsButNothingInsideASwitchedOffItem() {
+        storedRole(RoleConstant.CASHIER);
+        Permission hr = permission("hr", true);
+        Permission employee = permission("employee", true);
+        Permission off = permission("off", false);
+        when(rolePermissionRepository.findActiveCodesOf(3L)).thenReturn(List.of("hr"));
+        when(permissionItemRepository.findByActiveTrue()).thenReturn(List.of(
+                new PermissionItem(hr, employee),
+                new PermissionItem(employee, permission("employee.view", true)),
+                new PermissionItem(hr, off),
+                new PermissionItem(off, permission("inside.off", true)),
+                new PermissionItem(permission("other", true), permission("other.view", true))));
+
+        RolePermissionsResponse response = service.findByRoleId(3L);
+
+        assertThat(response.getPermissionCodes()).containsExactly("hr");
+        assertThat(response.getAllowedCodes()).containsExactly("employee", "employee.view", "hr");
     }
 
     @Test

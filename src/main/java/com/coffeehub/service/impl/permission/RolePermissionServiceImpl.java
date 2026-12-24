@@ -8,12 +8,15 @@ import com.coffeehub.exception.ConflictException;
 import com.coffeehub.exception.ResourceNotFoundException;
 import com.coffeehub.exception.ValidationFailedException;
 import com.coffeehub.model.Permission;
+import com.coffeehub.model.PermissionItem;
 import com.coffeehub.model.Role;
 import com.coffeehub.model.RolePermission;
+import com.coffeehub.repository.PermissionItemRepository;
 import com.coffeehub.repository.PermissionRepository;
 import com.coffeehub.repository.RolePermissionRepository;
 import com.coffeehub.repository.RoleRepository;
 import com.coffeehub.service.RolePermissionService;
+import com.coffeehub.util.PermissionItemUtils;
 import com.coffeehub.util.StringUtils;
 import com.coffeehub.vo.permission.RolePermissionsRequest;
 import java.util.ArrayList;
@@ -33,6 +36,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;
     private final RolePermissionRepository rolePermissionRepository;
+    private final PermissionItemRepository permissionItemRepository;
 
     @Override
     public RolePermissionsResponse findByRoleId(Long roleId) {
@@ -98,10 +102,19 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     }
 
     private RolePermissionsResponse toResponse(Role role) {
-        boolean allPermissions = hasAllPermissions(role);
-        List<String> codes = allPermissions
-                ? permissionRepository.findActiveCodes()
-                : rolePermissionRepository.findActiveCodesOf(role.getId());
-        return new RolePermissionsResponse(role.getId(), role.getCode(), allPermissions, codes);
+        if (hasAllPermissions(role)) {
+            List<String> allCodes = permissionRepository.findActiveCodes();
+            return new RolePermissionsResponse(role.getId(), role.getCode(), true, allCodes, allCodes);
+        }
+        List<String> selectedCodes = rolePermissionRepository.findActiveCodesOf(role.getId());
+        return new RolePermissionsResponse(role.getId(), role.getCode(), false, selectedCodes, addItems(selectedCodes));
+    }
+
+    /** An item that is switched off is not given, and neither is anything inside it. */
+    private List<String> addItems(List<String> selectedCodes) {
+        List<PermissionItem> activeItems = permissionItemRepository.findByActiveTrue().stream()
+                .filter(row -> row.getItem().isActive())
+                .toList();
+        return List.copyOf(PermissionItemUtils.withItems(selectedCodes, activeItems));
     }
 }
