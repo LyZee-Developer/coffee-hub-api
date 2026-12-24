@@ -168,7 +168,7 @@ class EmployeeServiceImplTest {
                 .thenReturn(List.of(username(1091L, "sreyneang")));
 
         PageResponse<EmployeeResponse> page = service.findAll(
-                new EmployeeRequestFilter(null, null, null, null, null), PageRequest.of(0, 20, Sort.by("employeeCode")));
+                new EmployeeRequestFilter(), PageRequest.of(0, 20, Sort.by("employeeCode")));
 
         assertThat(pageable.getValue().getSort()).isEqualTo(Sort.by("employeeCode").and(Sort.by("id")));
         EmployeeResponse ownerRow = page.getContent().get(0);
@@ -182,7 +182,7 @@ class EmployeeServiceImplTest {
 
     @Test
     void findAll_unknownSortField_throwsValidationFailedOnSort() {
-        assertThatThrownBy(() -> service.findAll(new EmployeeRequestFilter(null, null, null, null, null),
+        assertThatThrownBy(() -> service.findAll(new EmployeeRequestFilter(),
                 PageRequest.of(0, 20, Sort.by("phone1"))))
                 .isInstanceOfSatisfying(ValidationFailedException.class, ex -> assertThat(fieldOf(ex)).isEqualTo("sort"));
     }

@@ -13,8 +13,6 @@ import lombok.Setter;
 @NoArgsConstructor
 public class UpdatePermissionRequest {
 
-    private String parentCode;
-
     @NotBlank(message = PermissionConstant.DESCRIPTION_REQUIRED)
     @Size(max = 255, message = PermissionConstant.TOO_LONG)
     private String description;

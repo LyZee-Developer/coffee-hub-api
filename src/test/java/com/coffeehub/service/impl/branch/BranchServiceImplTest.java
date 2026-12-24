@@ -101,7 +101,7 @@ class BranchServiceImplTest {
         when(employeeBranchRepository.countActiveEmployees(List.of(1L, 2L)))
                 .thenReturn(List.of(employeeCount(1L, 4)));
 
-        PageResponse<BranchResponse> page = service.findAll(new BranchRequestFilter(null, null),
+        PageResponse<BranchResponse> page = service.findAll(new BranchRequestFilter(),
                 PageRequest.of(0, 20, Sort.by("code")));
 
         assertThat(pageable.getValue().getPageNumber()).isZero();
@@ -118,7 +118,7 @@ class BranchServiceImplTest {
         when(branchRepository.findAll(any(Specification.class), pageable.capture()))
                 .thenAnswer(call -> Page.empty(call.getArgument(1)));
 
-        PageResponse<BranchResponse> page = service.findAll(new BranchRequestFilter("x", true),
+        PageResponse<BranchResponse> page = service.findAll(new BranchRequestFilter(),
                 PageRequest.of(2, 5, Sort.by(Sort.Direction.DESC, "name")));
 
         assertThat(pageable.getValue().getPageNumber()).isEqualTo(2);
@@ -134,7 +134,7 @@ class BranchServiceImplTest {
     void findAll_unknownSortField_throwsValidationFailedOnSort() {
         PageRequest byPhone = PageRequest.of(0, 20, Sort.by("phone"));
 
-        assertThatThrownBy(() -> service.findAll(new BranchRequestFilter(null, null), byPhone))
+        assertThatThrownBy(() -> service.findAll(new BranchRequestFilter(), byPhone))
                 .isInstanceOf(ValidationFailedException.class);
         verify(branchRepository, never()).findAll(any(Specification.class), any(Pageable.class));
     }

@@ -1,6 +1,6 @@
 package com.coffeehub.controller;
 
-import static org.hamcrest.Matchers.nullValue;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -14,15 +14,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.coffeehub.config.SecurityConfig;
-import com.coffeehub.constant.ErrorCode;
 import com.coffeehub.constant.PermissionConstant;
 import com.coffeehub.dto.PermissionResponse;
-import com.coffeehub.exception.ConflictException;
 import com.coffeehub.service.PermissionService;
 import com.coffeehub.specification.filter.PermissionRequestFilter;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -48,40 +47,43 @@ class PermissionControllerTest {
         return mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
-    private static PermissionResponse response(String parentCode, boolean active) {
+    private static PermissionResponse response(boolean active) {
         Instant now = Instant.parse("2026-12-24T03:10:00Z");
-        return new PermissionResponse("employee_view", parentCode, "View employees", active, now, null, now, null);
+        return new PermissionResponse("employee.view", "View employees", active, now, null, now, null);
     }
 
     @Test
     void list_passesTheFilterAndReturnsTheContractFields() throws Exception {
-        when(service.findAll(new PermissionRequestFilter("view", true))).thenReturn(List.of(response("employee", true)));
+        ArgumentCaptor<PermissionRequestFilter> filter = ArgumentCaptor.forClass(PermissionRequestFilter.class);
+        when(service.findAll(filter.capture())).thenReturn(List.of(response(true)));
 
         mockMvc.perform(get(URL).param("q", "view").param("active", "true"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].code").value("employee_view"))
-                .andExpect(jsonPath("$.data[0].parentCode").value("employee"))
+                .andExpect(jsonPath("$.data[0].code").value("employee.view"))
+                .andExpect(jsonPath("$.data[0].parentCode").doesNotExist())
                 .andExpect(jsonPath("$.data[0].description").value("View employees"))
                 .andExpect(jsonPath("$.data[0].active").value(true))
                 .andExpect(jsonPath("$.data[0].createdAt").value("2026-12-24T03:10:00Z"));
+        assertThat(filter.getValue().getQ()).isEqualTo("view");
+        assertThat(filter.getValue().getActive()).isTrue();
     }
 
     @Test
-    void getOne_topLevelHasANullParentCode() throws Exception {
-        when(service.findByCode("employee_view")).thenReturn(response(null, true));
+    void getOne_acceptsACodeWithADotInTheUrl() throws Exception {
+        when(service.findByCode("employee.view")).thenReturn(response(true));
 
-        mockMvc.perform(get(URL + "/employee_view"))
+        mockMvc.perform(get(URL + "/employee.view"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.parentCode").value(nullValue()));
+                .andExpect(jsonPath("$.data.code").value("employee.view"));
     }
 
     @Test
     void create_returns201() throws Exception {
-        when(service.create(any())).thenReturn(response("employee", true));
+        when(service.create(any())).thenReturn(response(true));
 
-        send(post(URL), "{\"code\":\"employee_view\",\"parentCode\":\"employee\",\"description\":\"View employees\"}")
+        send(post(URL), "{\"code\":\"employee.view\",\"description\":\"View employees\"}")
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.code").value("employee_view"));
+                .andExpect(jsonPath("$.data.code").value("employee.view"));
     }
 
     @Test
@@ -96,19 +98,61 @@ class PermissionControllerTest {
 
     @Test
     void update_returns200() throws Exception {
-        when(service.update(eq("employee_view"), any())).thenReturn(response(null, true));
+        when(service.update(eq("employee.view"), any())).thenReturn(response(true));
 
-        send(put(URL + "/employee_view"), "{\"parentCode\":null,\"description\":\"View employees\"}")
+        send(put(URL + "/employee.view"), "{\"description\":\"View employees\"}")
                 .andExpect(status().isOk());
     }
 
     @Test
-    void changeStatus_withActiveChildren_returns409() throws Exception {
-        when(service.changeStatus(eq("employee"), any())).thenThrow(new ConflictException(
-                ErrorCode.PERMISSION_HAS_ACTIVE_CHILDREN, "active", PermissionConstant.HAS_ACTIVE_CHILDREN));
+    void create_dotOnlyBetweenWords() throws Exception {
+        when(service.create(any())).thenReturn(response(true));
 
-        send(patch(URL + "/employee/status"), "{\"active\":false}")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCode.PERMISSION_HAS_ACTIVE_CHILDREN));
+        for (String code : List.of("employee.view", "hr.employee.create", "hr_employee")) {
+            send(post(URL), "{\"code\":\"" + code + "\",\"description\":\"About it\"}")
+                    .andExpect(status().isCreated());
+        }
+        for (String code : List.of("..", ".view", "employee.", "employee..view", "a", "a".repeat(51))) {
+            send(post(URL), "{\"code\":\"" + code + "\",\"description\":\"About it\"}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].message").value(PermissionConstant.CODE_INVALID));
+        }
+    }
+
+    @Test
+    void changeStatus_returns200() throws Exception {
+        when(service.changeStatus(eq("employee.view"), any())).thenReturn(response(false));
+
+        send(patch(URL + "/employee.view/status"), "{\"active\":false}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.active").value(false));
+    }
+
+
+    @Test
+    void list_withoutActive_asksForActiveOnly() throws Exception {
+        mockMvc.perform(get(URL)).andExpect(status().isOk());
+
+        ArgumentCaptor<PermissionRequestFilter> filter = ArgumentCaptor.forClass(PermissionRequestFilter.class);
+        verify(service).findAll(filter.capture());
+        assertThat(filter.getValue().getActive()).isTrue();
+    }
+
+    @Test
+    void list_emptyActive_asksForActiveOnly() throws Exception {
+        mockMvc.perform(get(URL).param("active", "")).andExpect(status().isOk());
+
+        ArgumentCaptor<PermissionRequestFilter> filter = ArgumentCaptor.forClass(PermissionRequestFilter.class);
+        verify(service).findAll(filter.capture());
+        assertThat(filter.getValue().getActive()).isTrue();
+    }
+
+    @Test
+    void list_activeFalse_asksForInactiveOnly() throws Exception {
+        mockMvc.perform(get(URL).param("active", "false")).andExpect(status().isOk());
+
+        ArgumentCaptor<PermissionRequestFilter> filter = ArgumentCaptor.forClass(PermissionRequestFilter.class);
+        verify(service).findAll(filter.capture());
+        assertThat(filter.getValue().getActive()).isFalse();
     }
 }

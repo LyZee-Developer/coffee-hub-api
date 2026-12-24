@@ -77,7 +77,8 @@ class EmployeeControllerTest {
 
     @Test
     void list_returnsTheContractFieldsAndPassesTheFilter() throws Exception {
-        when(service.findAll(eq(new EmployeeRequestFilter("sreyneang", 3L, 2L, true, true)), any()))
+        ArgumentCaptor<EmployeeRequestFilter> filter = ArgumentCaptor.forClass(EmployeeRequestFilter.class);
+        when(service.findAll(filter.capture(), any()))
                 .thenReturn(new PageResponse<>(List.of(response(true)), 0, 20, 1, 1));
 
         mockMvc.perform(get(URL).param("q", "sreyneang").param("roleId", "3").param("branchId", "2")
@@ -97,6 +98,11 @@ class EmployeeControllerTest {
                 .andExpect(jsonPath("$.data.content[0].createdAt").value("2026-12-23T03:10:00Z"))
                 .andExpect(jsonPath("$.data.content[0].createdBy").value(nullValue()))
                 .andExpect(jsonPath("$.data.totalElements").value(1));
+        assertThat(filter.getValue().getQ()).isEqualTo("sreyneang");
+        assertThat(filter.getValue().getRoleId()).isEqualTo(3L);
+        assertThat(filter.getValue().getBranchId()).isEqualTo(2L);
+        assertThat(filter.getValue().getActive()).isTrue();
+        assertThat(filter.getValue().getHasLogin()).isTrue();
     }
 
     @Test
@@ -204,5 +210,14 @@ class EmployeeControllerTest {
         send(patch(URL + "/1091/status"), "{}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("active"));
+    }
+
+    @Test
+    void list_withoutActive_asksForActiveOnly() throws Exception {
+        mockMvc.perform(get("/api/v1/employees")).andExpect(status().isOk());
+
+        ArgumentCaptor<EmployeeRequestFilter> filter = ArgumentCaptor.forClass(EmployeeRequestFilter.class);
+        verify(service).findAll(filter.capture(), any());
+        assertThat(filter.getValue().getActive()).isTrue();
     }
 }

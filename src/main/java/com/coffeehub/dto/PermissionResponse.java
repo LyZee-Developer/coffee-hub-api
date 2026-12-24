@@ -8,7 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** One permission; {@code parentCode} is null for a top-level one. */
+/** One permission. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -16,7 +16,6 @@ import lombok.Setter;
 public class PermissionResponse {
 
     private String code;
-    private String parentCode;
     private String description;
     private boolean active;
     private Instant createdAt;
@@ -25,10 +24,8 @@ public class PermissionResponse {
     private String updatedBy;
 
     public static PermissionResponse from(Permission permission) {
-        Permission parent = permission.getParent();
         return new PermissionResponse(
                 permission.getCode(),
-                parent == null ? null : parent.getCode(),
                 permission.getDescription(),
                 permission.isActive(),
                 DateUtils.toUtcInstant(permission.getCreatedAt()),

@@ -25,22 +25,20 @@ public final class EmployeeSpecification {
     public static Specification<Employee> of(EmployeeRequestFilter filter) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
-            String text = StringUtils.stripToNull(filter.q());
+            String text = StringUtils.stripToNull(filter.getQ());
             if (text != null) {
                 predicates.add(matchesText(root, cb, text));
             }
-            if (filter.roleId() != null) {
-                predicates.add(cb.equal(root.get("role").get("id"), filter.roleId()));
+            if (filter.getRoleId() != null) {
+                predicates.add(cb.equal(root.get("role").get("id"), filter.getRoleId()));
             }
-            if (filter.branchId() != null) {
-                predicates.add(cb.exists(activeLinkTo(root, query, cb, filter.branchId())));
+            if (filter.getBranchId() != null) {
+                predicates.add(cb.exists(activeLinkTo(root, query, cb, filter.getBranchId())));
             }
-            if (filter.active() != null) {
-                predicates.add(cb.equal(root.get("active"), filter.active()));
-            }
-            if (filter.hasLogin() != null) {
+            predicates.add(cb.equal(root.get("active"), filter.getActive()));
+            if (filter.getHasLogin() != null) {
                 Predicate hasLogin = cb.exists(loginOf(root, query, cb));
-                predicates.add(filter.hasLogin() ? hasLogin : cb.not(hasLogin));
+                predicates.add(filter.getHasLogin() ? hasLogin : cb.not(hasLogin));
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };

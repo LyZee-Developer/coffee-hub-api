@@ -17,8 +17,6 @@ public class CreatePermissionRequest {
     @Pattern(regexp = PermissionConstant.CODE_REGEX, message = PermissionConstant.CODE_INVALID)
     private String code;
 
-    private String parentCode;
-
     @NotBlank(message = PermissionConstant.DESCRIPTION_REQUIRED)
     @Size(max = 255, message = PermissionConstant.TOO_LONG)
     private String description;

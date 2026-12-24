@@ -70,7 +70,8 @@ class BranchControllerTest {
     @Test
     void list_returnsThePageShapeAndPassesTheFilterAndPageable() throws Exception {
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        when(service.findAll(eq(new BranchRequestFilter("phnom", true)), pageable.capture()))
+        ArgumentCaptor<BranchRequestFilter> filter = ArgumentCaptor.forClass(BranchRequestFilter.class);
+        when(service.findAll(filter.capture(), pageable.capture()))
                 .thenReturn(new PageResponse<>(List.of(response(5L, true)), 0, 20, 1, 1));
 
         mockMvc.perform(get(URL)
@@ -91,6 +92,8 @@ class BranchControllerTest {
                 .andExpect(jsonPath("$.data.totalElements").value(1))
                 .andExpect(jsonPath("$.data.totalPages").value(1));
         assertThat(pageable.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.DESC, "name"));
+        assertThat(filter.getValue().getQ()).isEqualTo("phnom");
+        assertThat(filter.getValue().getActive()).isTrue();
     }
 
     @Test
@@ -218,5 +221,14 @@ class BranchControllerTest {
         send(patch(URL + "/7/status"), "{\"active\":false}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(ErrorCode.LAST_ACTIVE_BRANCH));
+    }
+
+    @Test
+    void list_withoutActive_asksForActiveOnly() throws Exception {
+        mockMvc.perform(get("/api/v1/branches")).andExpect(status().isOk());
+
+        ArgumentCaptor<BranchRequestFilter> filter = ArgumentCaptor.forClass(BranchRequestFilter.class);
+        verify(service).findAll(filter.capture(), any());
+        assertThat(filter.getValue().getActive()).isTrue();
     }
 }

@@ -21,13 +21,11 @@ public final class BranchSpecification {
     public static Specification<Branch> of(BranchRequestFilter filter) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
-            String text = StringUtils.stripToNull(filter.q());
+            String text = StringUtils.stripToNull(filter.getQ());
             if (text != null) {
                 predicates.add(matchesText(root, cb, text));
             }
-            if (filter.active() != null) {
-                predicates.add(cb.equal(root.get("active"), filter.active()));
-            }
+            predicates.add(cb.equal(root.get("active"), filter.getActive()));
             return cb.and(predicates.toArray(Predicate[]::new));
         };
     }

@@ -1,5 +1,21 @@
 package com.coffeehub.specification.filter;
 
-/** Query parameters of {@code GET /employees}; every one is optional. */
-public record EmployeeRequestFilter(String q, Long roleId, Long branchId, Boolean active, Boolean hasLogin) {
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Getter
+@Setter
+@NoArgsConstructor
+public class EmployeeRequestFilter {
+
+    private String q;
+    private Long roleId;
+    private Long branchId;
+    private Boolean hasLogin;
+    private Boolean active = true;
+
+    public void setActive(Boolean active) {
+        this.active = active == null || active;
+    }
 }

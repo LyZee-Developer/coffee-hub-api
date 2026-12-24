@@ -53,7 +53,7 @@ class RolePermissionServiceImplTest {
     }
 
     private static Permission permission(String code, boolean active) {
-        Permission permission = new Permission(code, null, "About " + code);
+        Permission permission = new Permission(code, "About " + code);
         permission.setActive(active);
         return permission;
     }
